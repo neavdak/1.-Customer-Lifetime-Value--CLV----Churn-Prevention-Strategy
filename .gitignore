@@ -1,0 +1,17 @@
+# Python / Bytecode / Virtual Environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# macOS
+.DS_Store
+
+# Large datasets, processed tensors, trained models, outputs, archives
+data/raw/kkbox/
+data/processed/
+models/
+outputs/
+*.tar.gz
+*.7z
+*.zip

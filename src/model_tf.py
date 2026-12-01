@@ -1,4 +1,4 @@
-"""DGX GPU-accelerated Hybrid Sequence (Conv1D + BiGRU + Self-Attention) + Tabular ResNet model."""
+"""GPU-accelerated Hybrid Sequence (Conv1D + BiGRU + Self-Attention) + Tabular ResNet for RTX PRO 4000 Blackwell (24 GB VRAM) + 64 GB RAM."""
 
 from __future__ import annotations
 
@@ -32,14 +32,26 @@ from tensorflow.keras import layers, regularizers
 from src.config import TrainingConfig, get_dataset_dirs
 
 
-def configure_gpu(use_mixed_precision: bool = True) -> list[tf.config.PhysicalDevice]:
-    """Enable GPU memory growth (safe for 5 GB VRAM) and Tensor Core mixed_float16."""
+def configure_gpu(
+    use_mixed_precision: bool = True, policy: str = "mixed_bfloat16"
+) -> list[tf.config.PhysicalDevice]:
+    """Enable GPU memory growth, TF32 execution, and mixed precision for Blackwell (24 GB VRAM)."""
     gpus = tf.config.list_physical_devices("GPU")
     for gpu in gpus:
         tf.config.experimental.set_memory_growth(gpu, True)
 
+    tf.config.experimental.enable_tensor_float_32_execution(True)
+
     if gpus and use_mixed_precision:
-        keras.mixed_precision.set_global_policy("mixed_float16")
+        keras.mixed_precision.set_global_policy(policy)
+
+    active_policy = keras.mixed_precision.global_policy().name
+    gpu_names = [gpu.name for gpu in gpus]
+    print(f"[GPU] Detected GPUs={gpu_names or 'None'}, precision_policy={active_policy}, TF32=True")
+    if gpus:
+        print(
+            "[GPU] Note: First-run Blackwell (sm_120) PTX JIT compilation is cached automatically via CUDA_CACHE_MAXSIZE."
+        )
 
     return gpus
 
@@ -52,7 +64,7 @@ def _make_hybrid_dataset(
     shuffle: bool = False,
     seed: int = 42,
 ) -> tf.data.Dataset:
-    """Stream mini-batches from mmap/NumPy arrays without exceeding 5 GB GPU VRAM."""
+    """Stream mini-batches from mmap/NumPy arrays cleanly within 24 GB GPU VRAM."""
     n = len(y)
     tab_dim = X.shape[1]
     seq_len, seq_ch = S.shape[1], S.shape[2]
@@ -99,7 +111,7 @@ def _tabular_resnet_block(
 
 
 def build_tabular_baseline(tab_dim: int, seq_shape: tuple[int, int], cfg: TrainingConfig) -> keras.Model:
-    """Baseline Tabular ResNet model (ignores temporal sequence) for DGX ablation."""
+    """Baseline Tabular ResNet model (ignores temporal sequence) for Blackwell ablation."""
     tab_in = keras.Input(shape=(tab_dim,), name="tab_input")
     # Accept seq_input so both models share the exact same tf.data pipeline
     _seq_in = keras.Input(shape=seq_shape, name="seq_input")
@@ -128,7 +140,7 @@ def build_hybrid_seq_attn_net(
     tab_in = keras.Input(shape=(tab_dim,), name="tab_input")
     seq_in = keras.Input(shape=seq_shape, name="seq_input")
 
-    # 1. Temporal Behavioral Sequence Branch (30-day daily activity logs)
+    # 1. Temporal Behavioral Sequence Branch (daily behavioral activity logs)
     s = layers.Conv1D(
         filters=cfg.conv_filters,
         kernel_size=3,
@@ -275,6 +287,7 @@ def _append_experiment_log(
         "conv_filters": cfg.conv_filters,
         "gru_units": cfg.gru_units,
         "attn_heads": cfg.attn_heads,
+        "precision": cfg.mixed_precision_policy if cfg.use_mixed_precision else "float32",
         "train_seconds": round(train_seconds, 2),
         **metrics,
     }
@@ -291,10 +304,10 @@ def train_churn_model(
     cfg: TrainingConfig | None = None,
     experiment_name: str = "default",
 ) -> None:
-    """Train Hybrid Sequence+Tabular Net (and optional Baseline ResNet ablation) on DGX."""
+    """Train Hybrid Sequence+Tabular Net (and optional Baseline ResNet ablation) on RTX PRO 4000 Blackwell."""
     cfg = cfg or TrainingConfig()
     tf.keras.utils.set_random_seed(cfg.random_seed)
-    gpus = configure_gpu(cfg.use_mixed_precision)
+    gpus = configure_gpu(cfg.use_mixed_precision, policy=cfg.mixed_precision_policy)
     print(f"[{dataset}] TensorFlow devices detected: GPUs={len(gpus)}")
 
     dirs = get_dataset_dirs(dataset)

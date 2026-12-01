@@ -1,4 +1,4 @@
-"""GPU-accelerated Dual-Input SHAP explainability (Tabular + 30-Day Temporal Heatmap)."""
+"""GPU-accelerated Dual-Input SHAP explainability (Tabular + Behavioral Temporal Heatmap)."""
 
 from __future__ import annotations
 
@@ -20,11 +20,11 @@ from src.model_tf import configure_gpu
 
 def run_shap_explainability(
     dataset: str,
-    background_samples: int = 256,
-    explain_samples: int = 1000,
+    background_samples: int = 512,
+    explain_samples: int = 4000,
     seed: int = 42,
 ) -> None:
-    """Compute SHAP attributions on GPU for both tabular features and 30-day sequences."""
+    """Compute SHAP attributions on GPU for both tabular features and behavioral sequences."""
     configure_gpu(use_mixed_precision=False)
     dirs = get_dataset_dirs(dataset)
     proc_dir = dirs["processed"]

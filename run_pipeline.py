@@ -1,4 +1,4 @@
-"""CLI entry point for the CLV & Churn Prevention pipeline (run on college DGX)."""
+"""CLI entry point for the CLV & Churn Prevention pipeline (run on RTX PRO 4000 Blackwell workstation)."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ def main() -> None:
         "--dataset",
         choices=["kkbox", "telco"],
         default="kkbox",
-        help="Target dataset ('kkbox' for multi-million-row DGX run, 'telco' for quick test).",
+        help="Target dataset ('kkbox' for multi-million-row Blackwell run, 'telco' for quick test).",
     )
     parser.add_argument(
         "--step",
@@ -23,15 +23,21 @@ def main() -> None:
         default="all",
         help="Pipeline stage to execute.",
     )
-    # Data & Model Hyperparameters (Day 1 & Day 2 DGX sweeps)
-    parser.add_argument("--seq-len", type=int, default=30, help="Daily sequence window length (e.g., 30, 60, 90).")
-    parser.add_argument("--epochs", type=int, default=35, help="TensorFlow training epochs.")
-    parser.add_argument("--batch-size", type=int, default=1024, help="Batch size for 5 GB GPU VRAM.")
+    # Data & Model Hyperparameters (Blackwell 24 GB VRAM sweeps)
+    parser.add_argument("--seq-len", type=int, default=60, help="Daily sequence window length (e.g., 30, 60, 90).")
+    parser.add_argument("--epochs", type=int, default=40, help="TensorFlow training epochs.")
+    parser.add_argument("--batch-size", type=int, default=4096, help="Batch size for 24 GB VRAM.")
     parser.add_argument("--lr", type=float, default=1e-3, help="AdamW learning rate.")
     parser.add_argument("--dropout", type=float, default=0.25, help="Dropout rate.")
-    parser.add_argument("--conv-filters", type=int, default=64, help="Conv1D filters in sequence branch.")
-    parser.add_argument("--gru-units", type=int, default=64, help="BiGRU units per direction.")
-    parser.add_argument("--attn-heads", type=int, default=4, help="MultiHeadAttention heads.")
+    parser.add_argument("--conv-filters", type=int, default=128, help="Conv1D filters in sequence branch.")
+    parser.add_argument("--gru-units", type=int, default=128, help="BiGRU units per direction.")
+    parser.add_argument("--attn-heads", type=int, default=8, help="MultiHeadAttention heads.")
+    parser.add_argument(
+        "--precision",
+        choices=["mixed_bfloat16", "mixed_float16", "float32"],
+        default="mixed_bfloat16",
+        help="Keras precision policy (default: mixed_bfloat16 for Blackwell Tensor Cores).",
+    )
     parser.add_argument("--exp-name", type=str, default="default", help="Label logged to experiment_history.csv.")
     parser.add_argument(
         "--no-ablation",
@@ -39,8 +45,8 @@ def main() -> None:
         help="Skip training the Baseline Tabular ResNet and train only the Hybrid Sequence+Attention model.",
     )
     # SHAP parameters
-    parser.add_argument("--shap-bg", type=int, default=256, help="SHAP background sample count.")
-    parser.add_argument("--shap-samples", type=int, default=1000, help="SHAP explanation sample count.")
+    parser.add_argument("--shap-bg", type=int, default=512, help="SHAP background sample count.")
+    parser.add_argument("--shap-samples", type=int, default=4000, help="SHAP explanation sample count.")
     # Business / ROI calibration parameters (Day 3)
     parser.add_argument("--currency", type=str, default="₹", help="Currency symbol for executive charts.")
     parser.add_argument("--currency-multiplier", type=float, default=1.0, help="Multiplier for CLV currency conversion.")
@@ -72,6 +78,8 @@ def main() -> None:
             conv_filters=args.conv_filters,
             gru_units=args.gru_units,
             attn_heads=args.attn_heads,
+            use_mixed_precision=(args.precision != "float32"),
+            mixed_precision_policy=args.precision,
             run_ablation=not args.no_ablation,
         )
         train_churn_model(args.dataset, cfg=cfg, experiment_name=args.exp_name)

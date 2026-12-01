@@ -1,7 +1,7 @@
-# Core Deep Learning (GPU on DGX)
-tensorflow>=2.15.0,<2.19.0
+# Core Deep Learning (NVIDIA RTX PRO 4000 Blackwell, 24 GB VRAM + 64 GB RAM)
+tensorflow[and-cuda]>=2.19.0
 
-# High-speed data ingestion (32 GB RAM) & dataframe ops
+# High-speed data ingestion (64 GB RAM) & dataframe ops
 polars>=1.0.0
 pandas>=2.1.0
 numpy>=1.26.0
@@ -21,5 +21,6 @@ shap>=0.45.0
 matplotlib>=3.8.0
 seaborn>=0.13.0
 
-# Dataset download at college (KKBox via Kaggle)
+# Dataset download & archive extraction (KKBox via Kaggle)
 kaggle>=1.6.12
+py7zr>=0.22.0

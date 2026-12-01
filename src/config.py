@@ -1,4 +1,4 @@
-"""Centralized configuration for paths, DGX GPU settings, and business assumptions."""
+"""Centralized configuration for paths, Blackwell GPU settings, and business assumptions."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -12,22 +12,23 @@ OUTPUTS_DIR = PROJECT_ROOT / "outputs"
 
 @dataclass(frozen=True)
 class TrainingConfig:
-    """TensorFlow training parameters tuned for DGX (32 GB RAM + 5 GB GPU)."""
+    """TensorFlow training parameters tuned for RTX PRO 4000 Blackwell (24 GB VRAM) + 64 GB RAM."""
 
-    batch_size: int = 1024
-    epochs: int = 35
+    batch_size: int = 4096
+    epochs: int = 40
     learning_rate: float = 1e-3
-    seq_len: int = 30
+    seq_len: int = 60
     # Residual Tabular MLP + Temporal Conv1D/BiGRU/Attention capacities
-    tab_hidden_units: tuple[int, ...] = (256, 256, 128)
-    conv_filters: int = 64
-    gru_units: int = 64
-    attn_heads: int = 4
+    tab_hidden_units: tuple[int, ...] = (512, 256, 128)
+    conv_filters: int = 128
+    gru_units: int = 128
+    attn_heads: int = 8
     attn_key_dim: int = 32
-    fusion_units: tuple[int, ...] = (128, 64)
+    fusion_units: tuple[int, ...] = (256, 128)
     dropout_rate: float = 0.25
     l2_reg: float = 1e-4
     use_mixed_precision: bool = True
+    mixed_precision_policy: str = "mixed_bfloat16"
     run_ablation: bool = True
     random_seed: int = 42
 
