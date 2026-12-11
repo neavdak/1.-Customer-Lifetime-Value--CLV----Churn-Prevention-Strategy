@@ -1,107 +1,187 @@
+<div align="center">
+
 # Customer Lifetime Value (CLV) & Churn Prevention Strategy
 
-* **Business Problem:** Acquiring a new customer costs 5x more than retaining an existing one. Management needs to know who will churn next month, how much revenue is at risk, and which customers are worth offering a retention discount.
+**End-to-end GPU-accelerated customer retention decision system combining Hybrid Deep Sequence Modeling, Probabilistic CLV Forecasting, Dual-Input SHAP Explainability, and ROI-Optimal CRM Targeting.**
 
-* **What to Run on NVIDIA RTX PRO 4000 Blackwell (24 GB GDDR7 VRAM, `sm_120`) + 64 GB RAM — Hybrid TensorFlow + XGBoost Stack:**
-  * **Data & Sequence Ingestion (64 GB RAM):** Load multi-million-row behavioral logs (KKBox `user_logs_v2.csv`, `transactions_v2.csv`, `members_v3.csv`) into 64 GB RAM using **Polars** streaming, extracting both aggregated tabular features and a **60/90-day daily behavioral sequence tensor `(N, T, 7)`** per customer, using a **chronological `--split-mode time` split** (falling back to stratified on non-timestamped datasets like Telco) and streamed from memory-mapped `.npy` files via `tf.data.Dataset`.
-  * **3-Way Churn Ablation + CLV Modeling (GPU TensorFlow + XGBoost + Lifetimes):**
-    * Train a **Hybrid Sequence + Tabular Deep Net** (`Conv1D + Bidirectional GRU + Multi-Head Self-Attention` on daily listening logs fused with a `Tabular ResNet` on contract/payment features), using **Binary Focal Loss**, `mixed_bfloat16` + TF32 Tensor Cores (`batch_size=4096`–`8192`), **Platt probability calibration**, and an automated **3-Way Ablation** comparing **Baseline Tabular ResNet**, **GPU XGBoost**, and **Hybrid Sequence Net** across ROC, PR, and **Calibration (Reliability Diagram)** curves (`model_comparison.png`).
-    * Fit **BG/NBD + Gamma-Gamma (`lifetimes`)** for predicted 12-month CLV.
-  * **Dual-Input Explainability & Retention Playbook (GPU):** Run **SHAP (`GradientExplainer`)** on the GPU prioritized on highest expected-revenue-at-risk accounts (4,000–10,000 samples) to produce ranked tabular triggers (`shap_summary.png`), a **Temporal Churn Heatmap** (`shap_temporal_heatmap.png`), and per-customer top-2 SHAP drivers + recommended CRM action (`customer_shap_reasons.parquet`).
+[![Python](https://img.shields.io/badge/Python-3.10%20%E2%80%93%203.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![TensorFlow](https://img.shields.io/badge/TensorFlow-2.19%2B%20CUDA-FF6F00?logo=tensorflow&logoColor=white)](https://www.tensorflow.org/)
+[![XGBoost](https://img.shields.io/badge/XGBoost-2.1%2B-189FDD)](https://xgboost.readthedocs.io/)
+[![Polars](https://img.shields.io/badge/Polars-Streaming%20ETL-CD792C)](https://pola.rs/)
+[![SHAP](https://img.shields.io/badge/SHAP-Dual--Input%20XAI-7B61FF)](https://shap.readthedocs.io/)
+[![GPU](https://img.shields.io/badge/GPU-RTX%20PRO%204000%20Blackwell%20(24GB)-76B900?logo=nvidia&logoColor=white)](https://www.nvidia.com/)
 
-* **Executive Deliverable:** A 2x2 prioritization matrix (High CLV / High Churn Risk) + **ROI Sensitivity Curve** (`5%`–`50%` targeting depth) + actionable **Top 10% CRM Playbook (`top_10pct_targets.csv`)** showing exact ₹/$ revenue saved.
+</div>
 
 ---
 
-## Project Requirements & Stack
+## Executive Overview
 
-* **Hardware:** Workstation with **NVIDIA RTX PRO 4000 Blackwell (24 GB GDDR7 VRAM, `sm_120`) + 64 GB RAM**
-* **Dataset:** KKBox Churn Prediction (recommended for multi-million-row behavioral logs) or Telco / Bank Customer Churn datasets
-* **Core Python Libraries:**
-  * `tensorflow[and-cuda]>=2.19.0` (bare-metal CUDA/cuDNN support), `keras`
-  * `xgboost>=2.1.0` (GPU/CPU tabular gradient-boosted benchmark)
-  * `polars` or `pandas`, `numpy`
-  * `lifetimes` (BG/NBD & Gamma-Gamma for 12-month CLV)
-  * `shap` (`GradientExplainer`)
-  * `scikit-learn` (preprocessing, scaling, encoding, train/test split, calibration, metrics)
-  * `matplotlib` / `seaborn` (2x2 matrix, ROI curve & SHAP visualizations)
-  * `kaggle` + `py7zr` (dataset download & `.7z` extraction)
+> [!NOTE]
+> **Business Problem:** Acquiring a new customer costs **5× more** than retaining an existing one. Offering blanket discounts wastes margin on loyal users and low-value accounts—management needs a calibrated financial decision engine.
+
+| Decision Question | How This System Answers It | Output Artifact |
+| :--- | :--- | :--- |
+| **Who will churn next month?** | Hybrid `Conv1D + BiGRU + Self-Attention + Tabular ResNet` calibrated via Platt scaling | `models/<dataset>/test_predictions.parquet` |
+| **How much revenue is at risk?** | Probabilistic `BG/NBD + Gamma-Gamma` 12-month CLV $\times P(\text{Churn})$ | `outputs/<dataset>/clv_predictions.parquet` |
+| **Why are they leaving?** | Dual-input GPU `GradientExplainer` SHAP across tabular features & daily activity sequences | `shap_summary.png`, `shap_temporal_heatmap.png` |
+| **Who should marketing target?** | 2×2 CLV-vs-Risk matrix, 5%–50% ROI curve & per-customer CRM playbook | `prioritization_matrix.png`, `top_10pct_targets.csv` |
+
+---
+
+## Pipeline Architecture
+
+```mermaid
+flowchart LR
+    A["Raw Logs & Profiles<br/>(KKBox / Telco)"] --> B["Stage 1: Polars ETL<br/>Tabular + (N, T, C) Sequences + RFM<br/>(Time or Stratified Split)"]
+    B --> C["Stage 2: 3-Way Ablation<br/>ResNet vs XGBoost vs Hybrid Seq+Attn<br/>(+ Platt Calibration)"]
+    B --> D["Stage 3: 12-Month CLV<br/>BG/NBD + Gamma-Gamma"]
+    C --> E["Stage 4: Dual-Input SHAP<br/>Top Triggers + Temporal Heatmap<br/>+ Per-Customer Playbook"]
+    D --> F["Stage 5: 2x2 Matrix & ROI<br/>Top 10% Targets + ROI Curve<br/>+ Executive Summary"]
+    E --> F
+    C -.-> G["Real-Time Monitor<br/>(scripts/live_dashboard.py)"]
+    F -.-> G
+```
+
+---
+
+## 5-Stage Pipeline Breakdown
+
+| Stage | Module | Core Methods & Engineering | Primary Outputs |
+| :---: | :--- | :--- | :--- |
+| **1** | [`src/data_prep.py`](src/data_prep.py) | Polars streaming joins, leak-free `StandardScaler` + `OneHotEncoder`, `(N, 60/90, 7)` daily log sequences, chronological `--split-mode time` (KKBox) / stratified fallback (Telco) | `X_*.npy`, `S_*.npy`, `rfm_summary.parquet` |
+| **2** | [`src/model_tf.py`](src/model_tf.py) | 3-way ablation (`Tabular ResNet`, `XGBoost`, `Hybrid Conv1D + BiGRU + 8-Head Attention`), Binary Focal Loss, `mixed_bfloat16` + TF32, Platt calibration, Reliability Diagram | `churn_hybrid.keras`, `model_ablation.json`, `model_comparison.png`, `experiment_history.csv` |
+| **3** | [`src/clv_model.py`](src/clv_model.py) | `BetaGeoFitter` + `GammaGammaFitter` with progressive penalizers (`0.01 → 2.0`) & empirical fallback for collinear billing schedules | `clv_predictions.parquet` |
+| **4** | [`src/explain_shap.py`](src/explain_shap.py) | `shap.GradientExplainer` prioritized on highest revenue-at-risk accounts, global feature ranking, day-by-channel heatmap, rule-mapped CRM actions | `top_churn_triggers.csv`, `shap_summary.png`, `shap_temporal_heatmap.png`, `customer_shap_reasons.parquet` |
+| **5** | [`src/prioritization_matrix.py`](src/prioritization_matrix.py) | Median-split 2×2 CLV-vs-Risk segmentation, 5%–50% targeting ROI sensitivity simulation, Top 10% CRM action export | `prioritization_matrix.png`, `roi_sensitivity_curve.png`, `top_10pct_targets.csv`, `executive_summary.json` |
+
+---
+
+## Verified Local Benchmark (IBM Telco — 1,057 Test Accounts)
+
+Executed end-to-end in **24.85s** via [`local_pc_test/`](local_pc_test/README.md) (`epochs=8`, `float32`, 15% stratified holdout):
+
+### 3-Way Model Ablation
+
+| Model | ROC-AUC | PR-AUC | Precision @ Top 10% | F1 (@ 0.5) | Log Loss | Brier Score |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Baseline Tabular ResNet | `0.8378` | `0.6265` | `71.7%` | `0.5624` | `0.4247` | `0.1396` |
+| XGBoost (CPU) | `0.8425` | `0.6498` | `75.5%` | **`0.5898`** | `0.4222` | `0.1377` |
+| **Hybrid Seq+Attn+ResNet** | **`0.8502`** | **`0.6637`** | **`78.3%`** | `0.5608` | **`0.4094`** | **`0.1340`** |
+
+### Financial ROI & Per-Customer CRM Playbook (Default 15% Discount / 40% Save Lift)
+
+* **12-Month CLV (7,043 customers):** Mean = **₹644.33** · Median = **₹700.29**
+* **Top 10% Value-at-Risk Targets (106 accounts):**
+  * Total 12m CLV = **₹100,002.54** · Expected Revenue at Risk = **₹60,232.77**
+  * Discount Cost = **₹15,000.38** · Gross Saved = **₹24,093.11** · **Net Saved = ₹9,092.73** *(vs. ₹6,314.27 if ranking by churn probability alone)*
+* **Optimal ROI Depth:** **20.0%** targeting (212 accounts) peaks at **₹12,339.50 net saved**, while 50.0% goes negative (`-₹893.91`).
+* **Automated Top 10% Playbook Split (`top_10pct_targets.csv`):**
+  * `49` accounts → *Payment friction fix: Offer auto-pay switch bonus & retry outreach*
+  * `37` accounts → *Price relief: Targeted 15% retention discount on next billing cycle*
+  * `20` accounts → *Lifecycle check-in: VIP milestone reward or onboarding concierge*
+
+---
+
+## Hardware Profiles & Blackwell (`sm_120`) Notes
+
+| Environment | Hardware Target | Intended Dataset | Key Settings |
+| :--- | :--- | :--- | :--- |
+| **College Lab Workstation** | **NVIDIA RTX PRO 4000 Blackwell** (`24 GB GDDR7`, `sm_120`) + **64 GB RAM** | **KKBox** (multi-million-row daily logs) | `seq_len=60/90`, `batch_size=4096–8192`, `mixed_bfloat16` + TF32, `shap_samples=4000–10000` |
+| **Local MacBook Smoke Test** | Apple Silicon / CPU (`local_pc_test/`) | **IBM Telco** (`7,043` rows, included) | `seq_len=12`, `batch_size=256`, `float32`, `epochs=6–8`, `shap_samples=200` |
 
 > [!IMPORTANT]
-> **Blackwell (`sm_120`) Bare-Metal Notes:**
+> **Blackwell (`sm_120`) Bare-Metal Requirements:**
 > * Requires **NVIDIA Driver 570+** and **Python 3.10–3.12** for `tensorflow[and-cuda]>=2.19.0`.
-> * Standard PyPI TensorFlow wheels do not bundle pre-compiled `sm_120` SASS binaries, so the **first GPU run** will PTX JIT-compile CUDA kernels (which may pause for a few minutes).
-> * The Day 1–3 scripts export `CUDA_CACHE_MAXSIZE=2147483648` so compiled kernels are cached in `~/.nv/ComputeCache` and reused across all subsequent runs.
+> * Standard PyPI TensorFlow wheels do not bundle pre-compiled `sm_120` SASS kernels, so the **first GPU run** PTX JIT-compiles CUDA kernels (expect a one-time pause of a few minutes).
+> * The Day 1–3 scripts export `CUDA_CACHE_MAXSIZE=2147483648` so compiled kernels cache into `~/.nv/ComputeCache` and reuse instantaneously on every subsequent run.
 
 ---
 
-## College Project To-Do Checklist
+## Quick Start
 
-1. **Environment Setup**
-   * Set up Python 3.10–3.12 venv with `tensorflow[and-cuda]>=2.19.0` and verify GPU detection (`tf.config.list_physical_devices('GPU')`).
-   * Install `polars`, `pandas`, `scikit-learn`, `lifetimes`, `shap`, `py7zr`, and plotting libraries.
-2. **Dataset Acquisition & Exploration**
-   * Download the dataset (e.g., KKBox or Telco/Bank Churn) and inspect schemas, row counts, class balance, and target churn definition.
-3. **Data Loading & Feature Engineering (64 GB RAM)**
-   * Load logs with Polars/Pandas and engineer features (RFM metrics, login/usage frequency trends, failed payments, tenure, plus 60/90-day daily sequences).
-   * Normalize numerical features, encode categoricals, and perform a leak-free train/validation/test split.
-   * Build a `tf.data.Dataset` pipeline streaming mini-batches (`batch_size=4096`) into the 24 GB GPU.
-4. **Train TensorFlow Churn Model (GPU)**
-   * Build and train the Hybrid `Conv1D + BiGRU + Self-Attention + Tabular ResNet` model with focal loss, `mixed_bfloat16` + TF32, and early stopping alongside the Tabular ResNet baseline ablation.
-   * Evaluate with ROC-AUC, PR-AUC, Precision@Top10%, F1-score, Brier score, and Platt probability calibration.
-5. **Predict 12-Month CLV**
-   * Prepare RFM summary (`frequency`, `recency`, `T`, `monetary_value`) and fit **BG/NBD + Gamma-Gamma** (`lifetimes`) to estimate 12-month CLV per customer.
-6. **Explain Churn Triggers (GPU)**
-   * Run SHAP (`GradientExplainer`) on the TensorFlow model to rank top tabular churn drivers and generate the temporal heatmap.
-7. **Build Executive 2x2 Matrix & ROI Summary**
-   * Plot **Predicted Churn Probability** vs. **Predicted 12-Month CLV** into a 2x2 prioritization matrix and ROI sensitivity curve.
-   * Identify the **High CLV / High Churn Risk** segment (top 10% at-risk accounts) and compute total revenue at risk and expected ₹/$ revenue saved after retention discount costs.
+### 1. College Workstation (RTX PRO 4000 Blackwell — 3-Day Plan)
+
+**Optional — Start Live Web Monitor (supports SSH tunneling to your laptop):**
+```bash
+python scripts/live_dashboard.py --dataset kkbox --port 8765 &
+# On your MacBook: ssh -L 8765:127.0.0.1:8765 <user>@<lab-pc>  -> open http://127.0.0.1:8765
+```
+
+**Run the 3-Day Workflow:**
+```bash
+# Day 1: Create .venv, smoke-test Telco, download KKBox (~/.kaggle/kaggle.json), run 60-day baseline
+bash scripts/day1_setup_and_baseline.sh
+
+# Day 2: Wider 60d sweep (batch=8192), 90-day time-split prep, 3-way ablation & 10,000-sample GPU SHAP
+bash scripts/day2_dgx_experiments.sh
+
+# Day 3: Recompute CLV/ROI with final business assumptions & package project_deliverables.tar.gz
+bash scripts/day3_finalize_and_package.sh
+```
+
+**Or customize Day 3 currency/ROI assumptions or individual pipeline stages:**
+```bash
+CURRENCY="₹" CURRENCY_MULTIPLIER=2.6 DISCOUNT_RATE=0.20 RETENTION_LIFT=0.35 \
+  bash scripts/day3_finalize_and_package.sh
+
+python run_pipeline.py --dataset kkbox --step all --split-mode time \
+  --seq-len 60 --epochs 40 --batch-size 4096 --precision mixed_bfloat16 \
+  --live-state outputs/kkbox/live_state.json
+```
+
+### 2. Local MacBook Test (CPU Smoke Test + Live Monitor)
+
+```bash
+# Terminal 1: Start local monitor (http://127.0.0.1:8765)
+local_pc_test/.venv/bin/python local_pc_test/live_dashboard.py --port 8765 --dataset telco
+
+# Terminal 2: Create local Python 3.12 env, install Mac deps & run full Telco pipeline
+bash local_pc_test/run_mac_test.sh --epochs 8
+```
 
 ---
 
-## Project Structure & How to Run at College (RTX PRO 4000 Blackwell)
+## Repository Structure
 
 ```text
-├── data/
-│   └── raw/
-│       └── Telco-Customer-Churn.csv   # Already downloaded for quick testing
+├── data/raw/
+│   └── Telco-Customer-Churn.csv       # Ready-to-run dataset for quick verification
 ├── scripts/
-│   ├── download_kkbox.sh              # Downloads & extracts KKBox (.zip then .7z)
+│   ├── download_kkbox.sh              # Kaggle CLI download + 2-pass (.zip -> .7z) extraction
 │   ├── live_dashboard.py              # Real-time localhost web monitor (port 8765)
 │   ├── day1_setup_and_baseline.sh     # Day 1: venv, Telco smoke test, KKBox 60d baseline
-│   ├── day2_dgx_experiments.sh        # Day 2: 90d sequence scaling, tuning & 10k-sample SHAP
-│   └── day3_finalize_and_package.sh   # Day 3: CLV+ROI calibration & tar.gz backup
+│   ├── day2_dgx_experiments.sh        # Day 2: 60d sweep, 90d scaling & 10k-sample GPU SHAP
+│   └── day3_finalize_and_package.sh   # Day 3: CLV+ROI calibration & tar.gz archive
 ├── src/
-│   ├── config.py                      # Blackwell GPU (24 GB VRAM) & business ROI config
+│   ├── config.py                      # Blackwell (24 GB VRAM) & BusinessConfig defaults
 │   ├── data_prep.py                   # Polars streaming + time/stratified split + RFM
 │   ├── model_tf.py                    # 3-Way Ablation (ResNet + XGBoost + Hybrid) + Reliability Plot
 │   ├── clv_model.py                   # BG/NBD + Gamma-Gamma 12-month CLV
 │   ├── explain_shap.py                # Dual-input GPU SHAP + temporal heatmap + CRM playbook
 │   ├── prioritization_matrix.py       # 2x2 matrix, top 10% playbook CSV & ROI curve
-│   └── live_monitor.py                # Shared live_state.json telemetry & epoch callbacks
-├── local_pc_test/                     # Isolated MacBook (M1 Pro) local test runner & UI
-├── requirements.txt
-└── run_pipeline.py                    # Single CLI runner (--split-mode, --live-state, --precision)
+│   └── live_monitor.py                # Atomic live_state.json telemetry & Keras epoch hook
+├── local_pc_test/                     # Isolated MacBook (Python 3.12) test runner & monitor
+├── requirements.txt                   # College Blackwell bare-metal dependencies
+└── run_pipeline.py                    # Unified CLI entry point
 ```
 
-### 3-Day Blackwell Execution Plan
+<details>
+<summary><strong>Generated Outputs Reference (<code>outputs/&lt;dataset&gt;/</code>)</strong></summary>
 
-```bash
-# Optional: Monitor live training & charts over SSH from your MacBook
-python scripts/live_dashboard.py --dataset kkbox --port 8765 &
-# On your MacBook terminal: ssh -L 8765:127.0.0.1:8765 <user>@<lab-pc>  -> open http://127.0.0.1:8765
+| File | Description |
+| :--- | :--- |
+| `experiment_history.csv` | Timestamped log of hyperparameters, training time, precision, and metrics across all runs |
+| `model_ablation.json` | Final test metrics for `baseline_tabular_resnet`, `xgboost_baseline`, and `hybrid_seq_attn_net` |
+| `model_comparison.png` | 3-panel plot: ROC Curve, Precision-Recall Curve, and Calibration Reliability Diagram |
+| `clv_predictions.parquet` | 12-month expected renewals and CLV per customer |
+| `top_churn_triggers.csv` | Global SHAP feature importance (`mean_abs_shap` and directional `mean_signed_shap`) |
+| `shap_summary.png` | SHAP beeswarm plot of top tabular churn drivers |
+| `shap_temporal_heatmap.png` | Day-by-channel behavioral SHAP attribution heatmap |
+| `customer_shap_reasons.parquet` | Per-customer top 2 churn drivers and mapped CRM action |
+| `prioritization_matrix.png` | 2×2 scatter quadrant chart (`Predicted 12m CLV` vs `Calibrated Churn Risk`) |
+| `roi_sensitivity_curve.png` / `.csv` | Gross saved, discount cost, and net revenue saved from 5% to 50% targeting depth |
+| `top_10pct_targets.csv` | Ranked target accounts with CLV, risk, top 2 SHAP triggers, and recommended action |
+| `executive_summary.json` | Cutoffs, quadrant counts, Top 10% ROI totals, optimal depth, and playbook counts |
 
-# Day 1: Setup env, smoke-test Telco, download KKBox (~/.kaggle/kaggle.json required), run 60-day baseline
-bash scripts/day1_setup_and_baseline.sh
-
-# Day 2: Run wider 60d sweep, 90-day sequence scaling & 10,000-sample GPU SHAP
-bash scripts/day2_dgx_experiments.sh
-
-# Day 3: Recompute CLV & ROI assumptions & package outputs/models into project_deliverables.tar.gz
-bash scripts/day3_finalize_and_package.sh
-```
-
-Or run individual stages manually with `run_pipeline.py`:
-```bash
-python run_pipeline.py --dataset kkbox --step all --split-mode time --seq-len 60 --epochs 40 --batch-size 4096 --precision mixed_bfloat16 --live-state outputs/kkbox/live_state.json
-```
+</details>
