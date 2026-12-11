@@ -47,10 +47,11 @@ else
   echo "=== [Day 1] KKBox raw files already present, skipping download ==="
 fi
 
-echo "=== [Day 1] Running Full KKBox 60-Day Baseline (Prep -> Train+Ablation -> CLV -> SHAP -> Matrix) ==="
+echo "=== [Day 1] Running Full KKBox 60-Day Baseline (Prep[time] -> 3-Way Train -> CLV -> SHAP -> Matrix) ==="
 python run_pipeline.py \
   --dataset kkbox \
   --step all \
+  --split-mode time \
   --seq-len 60 \
   --epochs 40 \
   --batch-size 4096 \
@@ -60,6 +61,7 @@ python run_pipeline.py \
   --precision mixed_bfloat16 \
   --shap-bg 512 \
   --shap-samples 4000 \
+  --live-state outputs/kkbox/live_state.json \
   --exp-name day1_blackwell_60d
 
 echo "=== [Day 1] Complete! Check outputs/kkbox/ ==="

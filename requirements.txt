@@ -1,5 +1,6 @@
-# Core Deep Learning (NVIDIA RTX PRO 4000 Blackwell, 24 GB VRAM + 64 GB RAM)
+# Core Deep Learning & Tabular Benchmark (NVIDIA RTX PRO 4000 Blackwell, 24 GB VRAM + 64 GB RAM)
 tensorflow[and-cuda]>=2.19.0
+xgboost>=2.1.0
 
 # High-speed data ingestion (64 GB RAM) & dataframe ops
 polars>=1.0.0

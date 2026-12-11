@@ -2,11 +2,42 @@
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pandas as pd
 from lifetimes import BetaGeoFitter, GammaGammaFitter
+from lifetimes.utils import ConvergenceError
 
 from src.config import BusinessConfig, get_dataset_dirs
+
+
+def _fit_bgf(rfm: pd.DataFrame) -> BetaGeoFitter | None:
+    """Fit BG/NBD with progressive penalizers; return None if collinear/degenerate."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        for penalizer in (0.01, 0.1, 0.5, 2.0):
+            try:
+                bgf = BetaGeoFitter(penalizer_coef=penalizer)
+                bgf.fit(rfm["frequency"], rfm["recency"], rfm["T"])
+                return bgf
+            except (ConvergenceError, ValueError, RuntimeError):
+                continue
+    return None
+
+
+def _fit_ggf(freq: pd.Series, monetary: pd.Series) -> GammaGammaFitter | None:
+    """Fit Gamma-Gamma with progressive penalizers; return None on non-convergence."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        for penalizer in (0.01, 0.1, 0.5, 2.0):
+            try:
+                ggf = GammaGammaFitter(penalizer_coef=penalizer)
+                ggf.fit(freq, monetary)
+                return ggf
+            except (ConvergenceError, ValueError, RuntimeError):
+                continue
+    return None
 
 
 def run_clv_model(dataset: str, biz_cfg: BusinessConfig | None = None) -> None:
@@ -18,31 +49,40 @@ def run_clv_model(dataset: str, biz_cfg: BusinessConfig | None = None) -> None:
 
     rfm = pd.read_parquet(proc_dir / "rfm_summary.parquet")
 
-    bgf = BetaGeoFitter(penalizer_coef=0.01)
-    bgf.fit(rfm["frequency"], rfm["recency"], rfm["T"])
-
-    # Expected transactions over the next 12 months (~365 days; recency/T are in days)
-    rfm["pred_purchases_12m"] = bgf.conditional_expected_number_of_purchases_up_to_time(
-        365.0, rfm["frequency"], rfm["recency"], rfm["T"]
-    )
+    bgf = _fit_bgf(rfm)
+    if bgf is not None:
+        # Expected transactions over the next 12 months (~365 days; recency/T are in days)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            rfm["pred_purchases_12m"] = bgf.conditional_expected_number_of_purchases_up_to_time(
+                365.0, rfm["frequency"], rfm["recency"], rfm["T"]
+            )
+    else:
+        print(f"[{dataset}] BG/NBD did not converge; falling back to empirical 12-month rate.")
+        rfm["pred_purchases_12m"] = ((rfm["frequency"] + 1.0) / rfm["T"].clip(lower=1.0)) * 365.0
 
     repeat_mask = (rfm["frequency"] > 0) & (rfm["monetary_value"] > 0)
-    if repeat_mask.sum() >= 50:
-        ggf = GammaGammaFitter(penalizer_coef=0.01)
-        ggf.fit(rfm.loc[repeat_mask, "frequency"], rfm.loc[repeat_mask, "monetary_value"])
+    ggf = (
+        _fit_ggf(rfm.loc[repeat_mask, "frequency"], rfm.loc[repeat_mask, "monetary_value"])
+        if bgf is not None and repeat_mask.sum() >= 50
+        else None
+    )
 
-        clv_repeat = ggf.customer_lifetime_value(
-            bgf,
-            rfm.loc[repeat_mask, "frequency"],
-            rfm.loc[repeat_mask, "recency"],
-            rfm.loc[repeat_mask, "T"],
-            rfm.loc[repeat_mask, "monetary_value"],
-            time=biz_cfg.clv_horizon_months,
-            discount_rate=0.01,
-            freq="D",
-        )
+    if bgf is not None and ggf is not None:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            clv_repeat = ggf.customer_lifetime_value(
+                bgf,
+                rfm.loc[repeat_mask, "frequency"],
+                rfm.loc[repeat_mask, "recency"],
+                rfm.loc[repeat_mask, "T"],
+                rfm.loc[repeat_mask, "monetary_value"],
+                time=biz_cfg.clv_horizon_months,
+                discount_rate=0.01,
+                freq="D",
+            )
         rfm["predicted_clv_12m"] = 0.0
-        rfm.loc[repeat_mask, "predicted_clv_12m"] = clv_repeat.values
+        rfm.loc[repeat_mask, "predicted_clv_12m"] = np.asarray(clv_repeat, dtype=np.float64)
 
         # Fallback for single-purchase customers (frequency == 0)
         non_repeat = ~repeat_mask

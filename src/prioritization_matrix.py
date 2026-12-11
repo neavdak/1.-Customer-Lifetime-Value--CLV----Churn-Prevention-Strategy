@@ -95,12 +95,24 @@ def run_prioritization_matrix(dataset: str, biz_cfg: BusinessConfig | None = Non
         "quadrant_counts": df["quadrant"].value_counts().to_dict(),
     }
 
+    targets_path = out_dir / "top_10pct_targets.csv"
+    reasons_path = out_dir / "customer_shap_reasons.parquet"
+    if reasons_path.exists():
+        reasons_df = pd.read_parquet(reasons_path)
+        top_10pct_value_targets = top_10pct_value_targets.merge(
+            reasons_df, on="customer_id", how="left"
+        )
+        summary["action_playbook_counts"] = (
+            top_10pct_value_targets["recommended_action"]
+            .fillna("Unattributed")
+            .value_counts()
+            .to_dict()
+        )
+    top_10pct_value_targets.to_csv(targets_path, index=False)
+
     summary_path = out_dir / "executive_summary.json"
     with open(summary_path, "w", encoding="utf-8") as f:
         json.dump(summary, f, indent=2)
-
-    targets_path = out_dir / "top_10pct_targets.csv"
-    top_10pct_value_targets.to_csv(targets_path, index=False)
 
     # 1. 2x2 Prioritization Matrix scatter plot
     plot_df = df.sample(n=min(len(df), 25_000), random_state=42)

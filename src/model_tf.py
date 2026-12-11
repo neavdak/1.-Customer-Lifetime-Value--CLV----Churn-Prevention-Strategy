@@ -14,6 +14,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from sklearn.calibration import calibration_curve
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
     average_precision_score,
@@ -200,9 +201,66 @@ def _calibrate_probs(
     val_logits = np.log(np.clip(val_probs, eps, 1 - eps) / (1 - np.clip(val_probs, eps, 1 - eps)))
     test_logits = np.log(np.clip(test_probs, eps, 1 - eps) / (1 - np.clip(test_probs, eps, 1 - eps)))
 
-    calibrator = LogisticRegression(C=1.0, solver="lbfgs")
+    calibrator = LogisticRegression(solver="lbfgs")
     calibrator.fit(val_logits.reshape(-1, 1), y_val)
     return calibrator.predict_proba(test_logits.reshape(-1, 1))[:, 1]
+
+
+def _train_tree_baseline(
+    X_train: np.ndarray,
+    y_train: np.ndarray,
+    X_val: np.ndarray,
+    y_val: np.ndarray,
+    X_test: np.ndarray,
+    use_gpu: bool,
+    seed: int,
+) -> tuple[str, str, np.ndarray, np.ndarray]:
+    """Train XGBoost (with HistGradientBoostingClassifier fallback) for 3-way ablation."""
+    pos = max(int((y_train == 1).sum()), 1)
+    neg = int((y_train == 0).sum())
+    try:
+        import xgboost as xgb
+
+        clf = xgb.XGBClassifier(
+            n_estimators=400,
+            max_depth=6,
+            learning_rate=0.05,
+            subsample=0.8,
+            colsample_bytree=0.8,
+            scale_pos_weight=neg / pos,
+            tree_method="hist",
+            device="cuda" if use_gpu else "cpu",
+            eval_metric="auc",
+            early_stopping_rounds=25,
+            random_state=seed,
+        )
+        clf.fit(X_train, y_train, eval_set=[(X_val, y_val)], verbose=False)
+        label = "XGBoost (GPU)" if use_gpu else "XGBoost (CPU)"
+        return (
+            "xgboost_baseline",
+            label,
+            clf.predict_proba(X_val)[:, 1],
+            clf.predict_proba(X_test)[:, 1],
+        )
+    except (ImportError, OSError, Exception) as exc:
+        print(f"[Ablation] XGBoost unavailable ({exc}); using HistGradientBoostingClassifier fallback.")
+        from sklearn.ensemble import HistGradientBoostingClassifier
+
+        clf = HistGradientBoostingClassifier(
+            max_iter=300,
+            max_depth=6,
+            learning_rate=0.05,
+            class_weight="balanced",
+            early_stopping=True,
+            random_state=seed,
+        )
+        clf.fit(X_train, y_train)
+        return (
+            "hist_gbdt_baseline",
+            "HistGBDT (Fallback)",
+            clf.predict_proba(X_val)[:, 1],
+            clf.predict_proba(X_test)[:, 1],
+        )
 
 
 def _evaluate_predictions(y_true: np.ndarray, probs: np.ndarray) -> dict[str, float]:
@@ -258,6 +316,7 @@ def _train_single_model(
         steps_per_epoch=steps_per_epoch,
         validation_steps=val_steps,
         epochs=epochs,
+        shuffle=False,
         class_weight=class_weight,
         callbacks=callbacks,
         verbose=1,
@@ -376,6 +435,31 @@ def train_churn_model(
             results["baseline_tabular_resnet"],
         )
 
+        print(f"[{dataset}] Training Tree Baseline (XGBoost / HistGBDT) for 3-way ablation...")
+        t0 = time.perf_counter()
+        tree_key, tree_label, tree_val_raw, tree_test_raw = _train_tree_baseline(
+            np.asarray(X_train, dtype=np.float32),
+            y_train,
+            np.asarray(X_val, dtype=np.float32),
+            y_val,
+            np.asarray(X_test, dtype=np.float32),
+            use_gpu=bool(gpus),
+            seed=cfg.random_seed,
+        )
+        tree_seconds = time.perf_counter() - t0
+        tree_test_cal = _calibrate_probs(tree_val_raw, y_val, tree_test_raw)
+        results[tree_key] = _evaluate_predictions(y_test, tree_test_cal)
+        curve_data[tree_label] = tree_test_cal
+        _append_experiment_log(
+            out_dir,
+            experiment_name,
+            tree_key,
+            seq_shape[0],
+            cfg,
+            tree_seconds,
+            results[tree_key],
+        )
+
     print(f"[{dataset}] Training Hybrid Conv1D + BiGRU + Self-Attention + Tabular ResNet...")
     t0 = time.perf_counter()
     hybrid_model = build_hybrid_seq_attn_net(tab_dim, seq_shape, cfg)
@@ -415,13 +499,16 @@ def train_churn_model(
     test_meta["churn_prob_uncalibrated"] = test_raw
     test_meta.to_parquet(model_dir / "test_predictions.parquet", index=False)
 
-    # Save ROC & PR comparison chart
-    fig, axes = plt.subplots(1, 2, figsize=(12, 5))
+    # Save ROC, PR & Calibration (Reliability) comparison chart
+    fig, axes = plt.subplots(1, 3, figsize=(18, 5))
     for label, probs in curve_data.items():
         fpr, tpr, _ = roc_curve(y_test, probs)
         prec, rec, _ = precision_recall_curve(y_test, probs)
+        prob_true, prob_pred = calibration_curve(y_test, probs, n_bins=10, strategy="quantile")
+        brier = brier_score_loss(y_test, probs)
         axes[0].plot(fpr, tpr, label=f"{label} (AUC={roc_auc_score(y_test, probs):.4f})")
         axes[1].plot(rec, prec, label=f"{label} (AP={average_precision_score(y_test, probs):.4f})")
+        axes[2].plot(prob_pred, prob_true, marker="o", label=f"{label} (Brier={brier:.4f})")
 
     axes[0].plot([0, 1], [0, 1], "k--", alpha=0.5)
     axes[0].set_title("ROC Curve Comparison")
@@ -433,6 +520,12 @@ def train_churn_model(
     axes[1].set_xlabel("Recall")
     axes[1].set_ylabel("Precision")
     axes[1].legend(loc="upper right")
+
+    axes[2].plot([0, 1], [0, 1], "k--", alpha=0.5, label="Perfect Calibration")
+    axes[2].set_title("Calibration Curve (Reliability)")
+    axes[2].set_xlabel("Mean Predicted Probability")
+    axes[2].set_ylabel("Observed Churn Fraction")
+    axes[2].legend(loc="upper left")
 
     plt.tight_layout()
     plt.savefig(out_dir / "model_comparison.png", dpi=200)

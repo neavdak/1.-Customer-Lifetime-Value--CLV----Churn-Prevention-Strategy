@@ -150,6 +150,7 @@ def _prepare_kkbox(
         train_lf.join(tx_features, on="msno", how="left")
         .join(logs_agg, on="msno", how="left")
         .join(members_lf, on="msno", how="left")
+        .with_columns(pl.col("last_tx_dt").cast(pl.Int32).alias("_split_ts"))
         .drop(["first_tx_dt", "last_tx_dt", "last_exp_dt"])
         .collect(engine="streaming")
         .to_pandas()
@@ -253,6 +254,7 @@ def _fit_transform_and_save(
     id_col: str,
     target_col: str,
     dataset: str,
+    split_mode: str = "stratified",
     seed: int = 42,
 ) -> None:
     """Split train/val/test without leakage, normalize tabular + sequence tensors, and save."""
@@ -261,7 +263,9 @@ def _fit_transform_and_save(
 
     y = df[target_col].astype(np.int32).to_numpy()
     ids = df[id_col].astype(str).to_numpy()
-    X = df.drop(columns=[id_col, target_col])
+    split_ts = df["_split_ts"].to_numpy(dtype=np.float64) if "_split_ts" in df.columns else None
+    drop_cols = [c for c in (id_col, target_col, "_split_ts") if c in df.columns]
+    X = df.drop(columns=drop_cols)
 
     categorical_cols = X.select_dtypes(include=["object", "category", "string"]).columns.tolist()
     numeric_cols = [c for c in X.columns if c not in categorical_cols]
@@ -273,10 +277,32 @@ def _fit_transform_and_save(
             X[code_col] = X[code_col].astype("Int64").astype(str)
 
     indices = np.arange(len(df))
-    idx_train_val, idx_test = train_test_split(indices, test_size=0.15, stratify=y, random_state=seed)
-    idx_train, idx_val = train_test_split(
-        idx_train_val, test_size=0.15 / 0.85, stratify=y[idx_train_val], random_state=seed
+    use_time_split = (
+        split_mode == "time"
+        and split_ts is not None
+        and len(np.unique(split_ts[~np.isnan(split_ts)])) >= 3
     )
+    if use_time_split:
+        order = np.argsort(np.nan_to_num(split_ts, nan=-1e12), kind="mergesort")
+        ordered_idx = indices[order]
+        n_total = len(ordered_idx)
+        n_train = int(n_total * 0.70)
+        n_val = int(n_total * 0.15)
+        idx_train = ordered_idx[:n_train]
+        idx_val = ordered_idx[n_train : n_train + n_val]
+        idx_test = ordered_idx[n_train + n_val :]
+        print(f"[{dataset}] Using chronological time-based split (70/15/15)")
+    else:
+        if split_mode == "time":
+            print(
+                f"[{dataset}] Timestamp unavailable for time-based split; falling back to stratified split."
+            )
+        idx_train_val, idx_test = train_test_split(
+            indices, test_size=0.15, stratify=y, random_state=seed
+        )
+        idx_train, idx_val = train_test_split(
+            idx_train_val, test_size=0.15 / 0.85, stratify=y[idx_train_val], random_state=seed
+        )
 
     numeric_pipe = Pipeline(
         [("imputer", SimpleImputer(strategy="median")), ("scaler", StandardScaler())]
@@ -340,7 +366,9 @@ def _fit_transform_and_save(
     )
 
 
-def run_data_prep(dataset: str, seq_len: int | None = None) -> None:
+def run_data_prep(
+    dataset: str, seq_len: int | None = None, split_mode: str = "stratified"
+) -> None:
     """Prepare tabular features, behavioral sequence tensors, and RFM summary."""
     seq_len = seq_len or TrainingConfig().seq_len
     dirs = get_dataset_dirs(dataset)
@@ -355,4 +383,6 @@ def run_data_prep(dataset: str, seq_len: int | None = None) -> None:
     else:
         raise ValueError(f"Unsupported dataset: {dataset}. Choose 'kkbox' or 'telco'.")
 
-    _fit_transform_and_save(df, rfm, seq_tensor, seq_channels, id_col, target_col, dataset)
+    _fit_transform_and_save(
+        df, rfm, seq_tensor, seq_channels, id_col, target_col, dataset, split_mode=split_mode
+    )

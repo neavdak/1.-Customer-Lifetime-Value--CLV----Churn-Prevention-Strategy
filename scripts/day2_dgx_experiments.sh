@@ -23,12 +23,13 @@ python run_pipeline.py \
   --attn-heads 8 \
   --precision mixed_bfloat16 \
   --no-ablation \
+  --live-state outputs/kkbox/live_state.json \
   --exp-name day2_60d_wider
 
-echo "=== [Day 2] Preparing 90-Day Behavioral Sequence Tensors ==="
-python run_pipeline.py --dataset kkbox --step prep --seq-len 90
+echo "=== [Day 2] Preparing 90-Day Behavioral Sequence Tensors (Chronological Time Split) ==="
+python run_pipeline.py --dataset kkbox --step prep --seq-len 90 --split-mode time --live-state outputs/kkbox/live_state.json
 
-echo "=== [Day 2] Experiment B: 90-Day Hybrid Net + Baseline Ablation ==="
+echo "=== [Day 2] Experiment B: 90-Day Hybrid Net + 3-Way Ablation ==="
 python run_pipeline.py \
   --dataset kkbox \
   --step train \
@@ -41,12 +42,13 @@ python run_pipeline.py \
   --gru-units 160 \
   --attn-heads 8 \
   --precision mixed_bfloat16 \
+  --live-state outputs/kkbox/live_state.json \
   --exp-name day2_90d_ablation
 
 echo "=== [Day 2] Updating CLV, High-Sample GPU SHAP (10000 samples) & Matrix ==="
-python run_pipeline.py --dataset kkbox --step clv
-python run_pipeline.py --dataset kkbox --step shap --shap-bg 1024 --shap-samples 10000
-python run_pipeline.py --dataset kkbox --step matrix
+python run_pipeline.py --dataset kkbox --step clv --live-state outputs/kkbox/live_state.json
+python run_pipeline.py --dataset kkbox --step shap --shap-bg 1024 --shap-samples 10000 --live-state outputs/kkbox/live_state.json
+python run_pipeline.py --dataset kkbox --step matrix --live-state outputs/kkbox/live_state.json
 
 echo "=== [Day 2] Experiment History Summary ==="
 cat outputs/kkbox/experiment_history.csv
