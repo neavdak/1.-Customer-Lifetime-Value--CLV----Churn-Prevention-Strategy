@@ -1,0 +1,227 @@
+{
+  "task": "qwen2.5_3b_blackwell_lora",
+  "base_model": "Qwen/Qwen2.5-3B-Instruct",
+  "hardware": {
+    "os": "Windows",
+    "cpu_cores": 24,
+    "torch_installed": true,
+    "torch_version": "2.11.0+cu128",
+    "cuda_available": true,
+    "device": "cuda",
+    "device_name": "NVIDIA RTX PRO 4000 Blackwell",
+    "compute_capability": "12.0",
+    "vram_total_gb": 23.89,
+    "precision": "bfloat16",
+    "tf32_enabled": true,
+    "recommended_workers": 8,
+    "cuda_version": "12.8",
+    "sm_count": 70
+  },
+  "total_params": 3145805824,
+  "trainable_params": 59867136,
+  "lora_r": 32,
+  "epochs": 1,
+  "seq_len": 1024,
+  "sft_examples": 4240,
+  "tokens_trained": 1441792,
+  "train_seconds": 956.3,
+  "avg_tok_per_sec": 1507.6,
+  "peak_vram_gb": 16.67,
+  "pretrained_val_loss": 2.0805,
+  "final_val_loss": 0.205,
+  "final_val_ppl": 1.23,
+  "adapter_dir": "C:\\Users\\PC018\\Downloads\\navmba\\py-rust-clv-ai-studio\\outputs\\blackwell_training\\qwen3b_clv_lora_adapter",
+  "merged_safetensors_dir": "C:\\Users\\PC018\\Downloads\\navmba\\py-rust-clv-ai-studio\\outputs\\blackwell_training\\qwen3b_clv_merged_safetensors",
+  "chart": "C:\\Users\\PC018\\Downloads\\navmba\\py-rust-clv-ai-studio\\outputs\\blackwell_training\\qwen3b_finetune_curves.png",
+  "evaluations": [
+    {
+      "question": "Should marketing spend a 15% retention discount on account 9237-HQITU (tenure 2m, Month-to-month, Electronic check, \u20b970.70/mo, 0 security add-ons)? Explain the top churn drivers and exact financial ROI.",
+      "answer": "**Account Assessment \u2014 9237-HQITU**\n- **Calibrated Next-Month Churn Risk:** 68.4%\n- **Predicted 12-Month CLV:** \u20b9439.30 (portfolio median: \u20b9517.76)\n- **Expected Revenue at Risk:** \u20b9300.78\n- **2\u00d72 Matrix Quadrant:** Low CLV / High Churn Risk (Priority 3 \u2014 Low-Cost Automated Nudge)\n- **Top 2 Linear SHAP Churn Drivers:** `tenure` and `contract_m2m`\n- **Campaign Economics (15% discount / 40% lift):** Cost \u20b965.90 vs. Gross Saved \u20b9120.31 \u2192 Positive ROI (+\u20b954.41 expected net gain on a 15% retention offer at 40% save lift)\n- **Recommended CRM Playbook:** Contract upgrade: Annual bundle incentive + complimentary OnlineSecurity / TechSupport add-on",
+      "infer_tok_per_sec": 11.6
+    },
+    {
+      "question": "Why should we use Rust + Rayon as the main component and only invoke Python for thin GPU kernels?",
+      "answer": "CPython's Global Interpreter Lock (GIL) serializes pure-Python threads and boxes every scalar float on the heap, stalling multi-core CPU ETL, BPE tokenization, RAG vector search, and Monte Carlo ROI simulations at ~1.0x scaling even on a 24-core workstation. By moving CSV/Parquet ETL, feature engineering, BPE/SFT dataset packing, CLV scoring, Monte Carlo VaR, and HTTP/SSE serving into native Rust + Rayon (50x\u2013270x faster with ~3x less RAM and 8x faster cold start), all 24 CPU cores stay saturated while Python is reserved strictly for thin PyTorch Blackwell bfloat16 CUDA LoRA kernels.",
+      "infer_tok_per_sec": 11.3
+    },
+    {
+      "question": "Why does ranking retention targets by Expected Revenue at Risk beat ranking by Churn Probability alone?",
+      "answer": "Ranking strictly by churn probability wastes 15% retention discounts on low-CLV accounts where discount cost exceeds saved margin. Multiplying Platt-calibrated churn probability by 12-month CLV (Expected Revenue at Risk = P(churn) \u00d7 CLV_12m) concentrates budget on High CLV / High Risk accounts, boosting Top-10% Net Revenue Saved from \u20b93,789.46 to \u20b95,129.61 (+36.7% lift) on the IBM Telco benchmark.",
+      "infer_tok_per_sec": 11.2
+    }
+  ],
+  "history": [
+    {
+      "step": 1,
+      "epoch": 1,
+      "train_loss": 2.0135,
+      "tok_per_sec": 1745.8,
+      "peak_vram_gb": 16.23,
+      "elapsed_s": 9.4,
+      "val_loss": 2.0517,
+      "val_ppl": 7.78
+    },
+    {
+      "step": 5,
+      "epoch": 1,
+      "train_loss": 1.5405,
+      "tok_per_sec": 1400.5,
+      "peak_vram_gb": 16.67,
+      "elapsed_s": 58.5
+    },
+    {
+      "step": 10,
+      "epoch": 1,
+      "train_loss": 0.981,
+      "tok_per_sec": 1543.7,
+      "peak_vram_gb": 16.67,
+      "elapsed_s": 106.1,
+      "val_loss": 0.7183,
+      "val_ppl": 2.05
+    },
+    {
+      "step": 15,
+      "epoch": 1,
+      "train_loss": 0.4405,
+      "tok_per_sec": 1483.4,
+      "peak_vram_gb": 16.67,
+      "elapsed_s": 165.7
+    },
+    {
+      "step": 20,
+      "epoch": 1,
+      "train_loss": 0.3104,
+      "tok_per_sec": 1530.9,
+      "peak_vram_gb": 16.67,
+      "elapsed_s": 214.0,
+      "val_loss": 0.3341,
+      "val_ppl": 1.4
+    },
+    {
+      "step": 25,
+      "epoch": 1,
+      "train_loss": 0.2595,
+      "tok_per_sec": 1492.5,
+      "peak_vram_gb": 16.67,
+      "elapsed_s": 274.4
+    },
+    {
+      "step": 30,
+      "epoch": 1,
+      "train_loss": 0.2628,
+      "tok_per_sec": 1526.5,
+      "peak_vram_gb": 16.67,
+      "elapsed_s": 322.0,
+      "val_loss": 0.2686,
+      "val_ppl": 1.31
+    },
+    {
+      "step": 35,
+      "epoch": 1,
+      "train_loss": 0.2591,
+      "tok_per_sec": 1502.4,
+      "peak_vram_gb": 16.67,
+      "elapsed_s": 381.7
+    },
+    {
+      "step": 40,
+      "epoch": 1,
+      "train_loss": 0.2351,
+      "tok_per_sec": 1526.0,
+      "peak_vram_gb": 16.67,
+      "elapsed_s": 429.5,
+      "val_loss": 0.2352,
+      "val_ppl": 1.27
+    },
+    {
+      "step": 45,
+      "epoch": 1,
+      "train_loss": 0.2218,
+      "tok_per_sec": 1507.6,
+      "peak_vram_gb": 16.67,
+      "elapsed_s": 489.0
+    },
+    {
+      "step": 50,
+      "epoch": 1,
+      "train_loss": 0.2244,
+      "tok_per_sec": 1526.3,
+      "peak_vram_gb": 16.67,
+      "elapsed_s": 536.7,
+      "val_loss": 0.2206,
+      "val_ppl": 1.25
+    },
+    {
+      "step": 55,
+      "epoch": 1,
+      "train_loss": 0.2247,
+      "tok_per_sec": 1512.0,
+      "peak_vram_gb": 16.67,
+      "elapsed_s": 596.0
+    },
+    {
+      "step": 60,
+      "epoch": 1,
+      "train_loss": 0.213,
+      "tok_per_sec": 1527.1,
+      "peak_vram_gb": 16.67,
+      "elapsed_s": 643.7,
+      "val_loss": 0.2138,
+      "val_ppl": 1.24
+    },
+    {
+      "step": 65,
+      "epoch": 1,
+      "train_loss": 0.2103,
+      "tok_per_sec": 1515.3,
+      "peak_vram_gb": 16.67,
+      "elapsed_s": 702.8
+    },
+    {
+      "step": 70,
+      "epoch": 1,
+      "train_loss": 0.2172,
+      "tok_per_sec": 1528.4,
+      "peak_vram_gb": 16.67,
+      "elapsed_s": 750.4,
+      "val_loss": 0.2084,
+      "val_ppl": 1.23
+    },
+    {
+      "step": 75,
+      "epoch": 1,
+      "train_loss": 0.2124,
+      "tok_per_sec": 1518.1,
+      "peak_vram_gb": 16.67,
+      "elapsed_s": 809.5
+    },
+    {
+      "step": 80,
+      "epoch": 1,
+      "train_loss": 0.2132,
+      "tok_per_sec": 1529.5,
+      "peak_vram_gb": 16.67,
+      "elapsed_s": 857.0,
+      "val_loss": 0.2062,
+      "val_ppl": 1.23
+    },
+    {
+      "step": 85,
+      "epoch": 1,
+      "train_loss": 0.2081,
+      "tok_per_sec": 1520.1,
+      "peak_vram_gb": 16.67,
+      "elapsed_s": 916.2
+    },
+    {
+      "step": 88,
+      "epoch": 1,
+      "train_loss": 0.2035,
+      "tok_per_sec": 1526.1,
+      "peak_vram_gb": 16.67,
+      "elapsed_s": 944.8,
+      "val_loss": 0.205,
+      "val_ppl": 1.23
+    }
+  ]
+}

@@ -12,6 +12,8 @@ data/raw/kkbox/
 data/processed/
 models/
 outputs/
+rust_engine/target/
+data/rust_sft_dataset.jsonl
 *.tar.gz
 *.7z
 *.zip

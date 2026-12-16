@@ -56,6 +56,19 @@ def main() -> int:
     chat.add_argument("--max-new-tokens", type=int, default=200)
     chat.add_argument("--temperature", type=float, default=0.7)
 
+    fq = sub.add_parser("finetune-qwen3b", help="Rust 24-core SFT synthesis + Qwen2.5-3B Blackwell bf16 LoRA fine-tuning")
+    fq.add_argument("--epochs", type=int, default=1)
+    fq.add_argument("--seq-len", type=int, default=1024)
+    fq.add_argument("--batch-size", type=int, default=4)
+    fq.add_argument("--grad-accum", type=int, default=4)
+    fq.add_argument("--lora-r", type=int, default=32)
+    fq.add_argument("--lr", type=float, default=2.5e-4)
+    fq.add_argument("--sft-jsonl", default="data/rust_sft_dataset.jsonl")
+
+    cq = sub.add_parser("chat-qwen3b", help="Query your fine-tuned 3.15B Qwen2.5-3B CLV & Systems Copilot")
+    cq.add_argument("--prompt", default="Should marketing spend a 15% retention discount on a 2-month Month-to-month Electronic check customer paying Rs.70.70/mo?")
+    cq.add_argument("--max-new-tokens", type=int, default=256)
+
     args = parser.parse_args()
 
     if args.cmd == "predict-clv":
@@ -108,6 +121,26 @@ def main() -> int:
             max_new_tokens=args.max_new_tokens,
             temperature=args.temperature,
         )
+        return 0
+
+    if args.cmd == "finetune-qwen3b":
+        from blackwell_trainer.finetune_qwen3b import finetune_qwen3b_blackwell
+
+        finetune_qwen3b_blackwell(
+            sft_jsonl=args.sft_jsonl,
+            epochs=args.epochs,
+            seq_len=args.seq_len,
+            batch_size=args.batch_size,
+            grad_accum=args.grad_accum,
+            lora_r=args.lora_r,
+            lr=args.lr,
+        )
+        return 0
+
+    if args.cmd == "chat-qwen3b":
+        from blackwell_trainer.finetune_qwen3b import chat_qwen3b
+
+        chat_qwen3b(prompt=args.prompt, max_new_tokens=args.max_new_tokens)
         return 0
 
     return 0

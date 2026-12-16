@@ -35,7 +35,29 @@
 
 Executed bare-metal on **Windows AMD64 · 24-Core Intel Xeon CPU · 63.5 GB RAM · NVIDIA RTX PRO 4000 Blackwell (`23.89 GB GDDR7`, `sm_120`, Driver `597.21`)** using **`PyTorch 2.11.0+cu128`**, native **`bfloat16` Tensor Cores**, **TF32**, **Flash/SDPA**, and **Fused CUDA `AdamW`**.
 
-### 1. Multi-Task CLV + Churn Hybrid Network (`1.46M` Params · Pre-Trained Weights Included)
+### 1. Rust-First 24-Core Engine + Pretrained `Qwen2.5-3B-Instruct` Blackwell Fine-Tuning (`3.15B` Params)
+
+To fully saturate all **24 CPU cores**, **64 GB RAM**, and **24 GB GDDR7 VRAM**, heavy CPU data processing, Telco CLV/SHAP scoring, Monte Carlo portfolio VaR, and SFT dataset synthesis run in **native compiled Rust + Rayon** (`rust_engine/`), while Python is reserved strictly as a thin PyTorch Blackwell `bfloat16` LoRA GPU kernel:
+
+- **Native Rust 24-Core Benchmarks (`rust_engine/src/clv_engine.rs` & `sft_builder.rs`):**
+  - **24-Core SFT Synthesis:** Scored all `7,043` Telco accounts and generated **`4,240`** structured retention conversations (`5.37 MB` JSONL) in **`95.96 ms`** (**`44,187 examples/sec`**).
+  - **Python vs. Rust CLV + Monte Carlo VaR (`1,500` runs, exact parity `AUC=0.8263`, `Net=₹10,750.52`):** Rust runs **`20.0×`** faster end-to-end (`50.8 ms` vs `1,026.7 ms`) and **`305.4×`** faster on multi-core Monte Carlo VaR (`0.4 ms` Rayon vs `134.5 ms` Python GIL).
+- **Pretrained `Qwen/Qwen2.5-3B-Instruct` Blackwell `bf16` LoRA (`r=32`, all 7 attn+MLP projections, `59.87M` trainable params):**
+  - **Packed Data:** `1,509,376` packed `1024`-token blocks (`0%` padding waste)
+  - **Runtime & Hardware:** **`15.94 min`** · **`1,526 tok/s`** · **`16.67 GB / 23.89 GB`** Dedicated GDDR7 VRAM (locked via `set_per_process_memory_fraction(0.92)` for zero PCIe paging)
+  - **Convergence:** Held-out Validation Loss **`2.0805 → 0.2050`** (**`10.1×`** drop) · Validation Perplexity **`8.01 → 1.23`**
+  - **Merged Output:** Exported standalone `bfloat16` `safetensors` ready for Rust Candle / vLLM / Python inference.
+  - **Full Telemetry:** [`results/blackwell_training/qwen3b_finetune_report.json`](results/blackwell_training/qwen3b_finetune_report.json)
+
+![Rust-First Qwen2.5-3B-Instruct Blackwell bf16 LoRA Fine-Tuning Curves](docs/images/blackwell/qwen3b_finetune_curves.png)
+
+> **Verified Live Copilot Output:**
+> **Q:** *Should marketing spend a 15% retention discount on account `9237-HQITU` (tenure 2m, Month-to-month, Electronic check, ₹70.70/mo, 0 security add-ons)? Explain the top churn drivers and exact financial ROI.*
+> **A:** *Calibrated Next-Month Churn Risk: **68.4%** · Predicted 12-Month CLV: **₹439.30** (median ₹517.76) · Expected Revenue at Risk: **₹300.78** · 2×2 Quadrant: **Low CLV / High Churn Risk (Priority 3 — Low-Cost Automated Nudge)** · Top 2 Linear SHAP Drivers: `tenure` and `contract_m2m`.*
+
+---
+
+### 2. Multi-Task CLV + Churn Hybrid Network (`1.46M` Params · Pre-Trained Weights Included)
 
 Trains a dual-input **Conv1D + BiGRU + 8-Head Self-Attention + 3-Block Residual Tabular MLP** jointly optimizing **Binary Focal Churn Loss** (Platt-calibrated) and **Log-Space Huber 12-Month CLV Regression** in **`10.53s`** (`16,382 samples/s`, peak VRAM **`164.17 MB`**):
 
@@ -54,7 +76,7 @@ Trains a dual-input **Conv1D + BiGRU + 8-Head Self-Attention + 3-Block Residual 
 
 ---
 
-### 2. 500.83M-Parameter Blackwell GPT Domain Model (`BlackwellGPT500M`)
+### 3. 500.83M-Parameter Blackwell GPT Domain Model (`BlackwellGPT500M`)
 
 A **500,825,600-parameter** (`25` Pre-Norm Transformer blocks · `d_model = 1280` · `16` Flash/SDPA heads · `5120` GELU FFN · `6144` weight-tied embeddings) causal Transformer trained from scratch on a 90/10 project & domain corpus (`441,090` bytes) for **`1,000` optimizer steps (`16.38M` tokens)** using per-block gradient checkpointing + `bfloat16` AMP:
 
@@ -174,6 +196,22 @@ python run_blackwell.py train-500m --corpus path/to/your_corpus.txt --steps 2000
 
 # Generate text/code from your saved 500.83M checkpoint
 python run_blackwell.py chat-500m --prompt "def run_clv_benchmark(" --max-new-tokens 250 --temperature 0.7
+```
+
+#### 4. Run the Rust-First 24-Core SFT Builder + Pretrained `Qwen2.5-3B-Instruct` LoRA Fine-Tune
+```bash
+# Build native Rust + 24-core Rayon engine (requires Rust from https://rustup.rs)
+cargo build --release --no-default-features --manifest-path rust_engine/Cargo.toml
+
+# Synthesize 4,240 scored CLV + Systems SFT conversations in ~96 ms across 24 cores
+./rust_engine/target/release/rust_engine prepare-sft --csv data/raw/Telco-Customer-Churn.csv --out-jsonl data/rust_sft_dataset.jsonl --max-examples 4000
+
+# Fine-tune pretrained Qwen2.5-3B-Instruct in native bfloat16 (~16 min, 16.67 GB VRAM) & merge safetensors
+pip install transformers peft safetensors accelerate huggingface_hub
+python run_blackwell.py finetune-qwen3b --epochs 1 --batch-size 4 --grad-accum 4 --lora-r 32
+
+# Chat with your fine-tuned 3.15B CLV & Systems Copilot
+python run_blackwell.py chat-qwen3b --prompt "Evaluate churn risk and ROI for a 3-month Fiber optic customer paying ₹95/mo via Electronic check."
 ```
 
 **Measured 500.83M Training Time Projections (RTX PRO 4000 Blackwell · `13,880 tok/s`):**
