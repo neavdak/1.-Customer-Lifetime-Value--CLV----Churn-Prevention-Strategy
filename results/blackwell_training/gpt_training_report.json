@@ -1,0 +1,189 @@
+{
+  "task": "gpt_blackwell",
+  "preset": "blackwell_fast",
+  "config": {
+    "label": "Blackwell Fast (~19M params, 6L/8H/512D)",
+    "n_layer": 6,
+    "n_head": 8,
+    "n_embd": 512,
+    "block_size": 128,
+    "batch_size": 64,
+    "steps": 180,
+    "lr": 0.0006
+  },
+  "hardware": {
+    "os": "Windows",
+    "cpu_cores": 24,
+    "torch_installed": true,
+    "torch_version": "2.11.0+cu128",
+    "cuda_available": true,
+    "device": "cuda",
+    "device_name": "NVIDIA RTX PRO 4000 Blackwell",
+    "compute_capability": "12.0",
+    "vram_total_gb": 23.89,
+    "precision": "bfloat16",
+    "tf32_enabled": true,
+    "recommended_workers": 8,
+    "cuda_version": "12.8",
+    "sm_count": 70
+  },
+  "corpus_chars": 35542,
+  "vocab_size": 109,
+  "param_count": 19009024,
+  "total_tokens": 1474560,
+  "train_seconds": 3.76,
+  "train_tok_per_sec": 392396.6,
+  "achieved_tflops": 44.75,
+  "infer_tok_per_sec": 318.9,
+  "peak_vram_mb": 1230.85,
+  "initial_loss": 5.0445,
+  "final_train_loss": 2.6575,
+  "final_val_loss": 2.8897,
+  "final_perplexity": 17.99,
+  "generations": [
+    {
+      "prompt": "Neural ",
+      "completion": "CUpel CLVexeantor d cong Ran cther Ray chentitile ict PU\u2500                                                           s   "
+    },
+    {
+      "prompt": "Customer Lifetime Value ",
+      "completion": "& Rundy ste Rusthetsten, tras, tid ms s bonenge s aculuededuereve peanst aralaltin ser prond s p s s thontind foriondsun"
+    },
+    {
+      "prompt": "Rust Rayon ",
+      "completion": "Russ Puthren d mery te stheremeroked and dyted st cong foratentrtheayin s tar t anaricowatat fal croritengorore icoray d"
+    }
+  ],
+  "checkpoint": "C:\\Users\\PC018\\Downloads\\navmba\\py-rust-clv-ai-studio\\outputs\\blackwell_training\\gpt_blackwell.pt",
+  "chart": "C:\\Users\\PC018\\Downloads\\navmba\\py-rust-clv-ai-studio\\outputs\\blackwell_training\\gpt_blackwell_curves.png",
+  "history": [
+    {
+      "step": 1,
+      "train_loss": 5.0445,
+      "val_loss": 5.0518,
+      "perplexity": 156.3,
+      "tok_per_sec": 328605.4,
+      "elapsed_s": 0.02
+    },
+    {
+      "step": 12,
+      "train_loss": 3.6522,
+      "val_loss": 3.7346,
+      "perplexity": 41.87,
+      "tok_per_sec": 383574.9,
+      "elapsed_s": 0.26
+    },
+    {
+      "step": 24,
+      "train_loss": 3.5496,
+      "val_loss": 3.7002,
+      "perplexity": 40.45,
+      "tok_per_sec": 389580.0,
+      "elapsed_s": 0.5
+    },
+    {
+      "step": 36,
+      "train_loss": 3.6047,
+      "val_loss": 3.6651,
+      "perplexity": 39.06,
+      "tok_per_sec": 391808.1,
+      "elapsed_s": 0.75
+    },
+    {
+      "step": 48,
+      "train_loss": 3.3969,
+      "val_loss": 3.5033,
+      "perplexity": 33.22,
+      "tok_per_sec": 392824.7,
+      "elapsed_s": 1.0
+    },
+    {
+      "step": 60,
+      "train_loss": 3.2318,
+      "val_loss": 3.3722,
+      "perplexity": 29.14,
+      "tok_per_sec": 393484.1,
+      "elapsed_s": 1.25
+    },
+    {
+      "step": 72,
+      "train_loss": 3.0928,
+      "val_loss": 3.3092,
+      "perplexity": 27.36,
+      "tok_per_sec": 393521.7,
+      "elapsed_s": 1.5
+    },
+    {
+      "step": 84,
+      "train_loss": 3.0148,
+      "val_loss": 3.1349,
+      "perplexity": 22.99,
+      "tok_per_sec": 393867.4,
+      "elapsed_s": 1.75
+    },
+    {
+      "step": 96,
+      "train_loss": 2.8244,
+      "val_loss": 3.0805,
+      "perplexity": 21.77,
+      "tok_per_sec": 394017.1,
+      "elapsed_s": 2.0
+    },
+    {
+      "step": 108,
+      "train_loss": 2.8323,
+      "val_loss": 3.0438,
+      "perplexity": 20.98,
+      "tok_per_sec": 394125.6,
+      "elapsed_s": 2.24
+    },
+    {
+      "step": 120,
+      "train_loss": 2.6893,
+      "val_loss": 2.942,
+      "perplexity": 18.95,
+      "tok_per_sec": 393984.0,
+      "elapsed_s": 2.5
+    },
+    {
+      "step": 132,
+      "train_loss": 2.6423,
+      "val_loss": 2.9607,
+      "perplexity": 19.31,
+      "tok_per_sec": 394049.8,
+      "elapsed_s": 2.74
+    },
+    {
+      "step": 144,
+      "train_loss": 2.6318,
+      "val_loss": 2.9348,
+      "perplexity": 18.82,
+      "tok_per_sec": 394019.3,
+      "elapsed_s": 2.99
+    },
+    {
+      "step": 156,
+      "train_loss": 2.5793,
+      "val_loss": 2.9582,
+      "perplexity": 19.26,
+      "tok_per_sec": 393480.1,
+      "elapsed_s": 3.25
+    },
+    {
+      "step": 168,
+      "train_loss": 2.6049,
+      "val_loss": 2.926,
+      "perplexity": 18.65,
+      "tok_per_sec": 393216.7,
+      "elapsed_s": 3.5
+    },
+    {
+      "step": 180,
+      "train_loss": 2.6575,
+      "val_loss": 2.8897,
+      "perplexity": 17.99,
+      "tok_per_sec": 393091.9,
+      "elapsed_s": 3.75
+    }
+  ]
+}

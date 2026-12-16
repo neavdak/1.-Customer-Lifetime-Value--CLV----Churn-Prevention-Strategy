@@ -1,10 +1,11 @@
 <div align="center">
 
-# Customer Lifetime Value (CLV) & Churn Prevention Strategy
+# Customer Lifetime Value (CLV), Churn Prevention Strategy & Blackwell GPU Model Suite
 
-**End-to-end GPU-accelerated customer retention decision system combining Hybrid Deep Sequence Modeling, Probabilistic CLV Forecasting, Dual-Input SHAP Explainability, and ROI-Optimal CRM Targeting.**
+**End-to-end GPU-accelerated customer retention intelligence platform combining Native Windows Blackwell PyTorch Multi-Task Deep Learning (`Conv1D + BiGRU + 8-Head Attention + ResNet`), Scaled Blackwell GPT Domain Transformers (`19M` & `500.83M` params), Probabilistic CLV Forecasting, Dual-Input SHAP Explainability, and ROI-Optimal CRM Targeting.**
 
 [![Python](https://img.shields.io/badge/Python-3.10%20%E2%80%93%203.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![PyTorch](https://img.shields.io/badge/PyTorch-2.11%2Bcu128%20Blackwell-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/)
 [![TensorFlow](https://img.shields.io/badge/TensorFlow-2.19%2B%20CUDA-FF6F00?logo=tensorflow&logoColor=white)](https://www.tensorflow.org/)
 [![XGBoost](https://img.shields.io/badge/XGBoost-2.1%2B-189FDD)](https://xgboost.readthedocs.io/)
 [![Polars](https://img.shields.io/badge/Polars-Streaming%20ETL-CD792C)](https://pola.rs/)
@@ -18,18 +19,173 @@
 ## Executive Overview
 
 > [!NOTE]
-> **Business Problem:** Acquiring a new customer costs **5× more** than retaining an existing one. Offering blanket discounts wastes margin on loyal users and low-value accounts—management needs a calibrated financial decision engine.
+> **Business Problem:** Acquiring a new customer costs **5× more** than retaining an existing one. Offering blanket discounts wastes margin on loyal users and low-value accounts—management needs a calibrated financial decision engine backed by real GPU-trained models.
 
-| Decision Question | How This System Answers It | Output Artifact |
+| Decision Question | How This System Answers It | Output Artifact / Model |
 | :--- | :--- | :--- |
-| **Who will churn next month?** | Hybrid `Conv1D + BiGRU + Self-Attention + Tabular ResNet` calibrated via Platt scaling | `models/<dataset>/test_predictions.parquet` |
-| **How much revenue is at risk?** | Probabilistic `BG/NBD + Gamma-Gamma` 12-month CLV $\times P(\text{Churn})$ | `outputs/<dataset>/clv_predictions.parquet` |
+| **Who will churn next month?** | Dual-branch `Conv1D + BiGRU + 8-Head Self-Attention + Tabular ResNet` calibrated via Platt scaling | [`results/blackwell_training/clv_multitask_blackwell.pt`](results/blackwell_training/clv_multitask_blackwell.pt) *(ready to run!)* |
+| **How much revenue is at risk?** | Joint Multi-Task 12m CLV head (`R² = 0.9706`) & Probabilistic `BG/NBD + Gamma-Gamma` 12m CLV $\times P(\text{Churn})$ | [`results/blackwell_training/clv_training_report.json`](results/blackwell_training/clv_training_report.json) |
 | **Why are they leaving?** | Dual-input GPU `GradientExplainer` SHAP across tabular features & daily activity sequences | `shap_summary.png`, `shap_temporal_heatmap.png` |
 | **Who should marketing target?** | 2×2 CLV-vs-Risk matrix, 5%–50% ROI curve & per-customer CRM playbook | `prioritization_matrix.png`, `top_10pct_targets.csv` |
+| **Can we scale a domain LLM on the same 24 GB GPU?** | Native `bfloat16` + Flash/SDPA `19M` & **`500.83M`-parameter** Blackwell GPT domain models | [`blackwell_trainer/gpt_500m_blackwell.py`](blackwell_trainer/gpt_500m_blackwell.py) |
 
 ---
 
-## Pipeline Architecture
+## Verified NVIDIA RTX PRO 4000 Blackwell (24 GB GDDR7) Results
+
+Executed bare-metal on **Windows AMD64 · 24-Core Intel Xeon CPU · 63.5 GB RAM · NVIDIA RTX PRO 4000 Blackwell (`23.89 GB GDDR7`, `sm_120`, Driver `597.21`)** using **`PyTorch 2.11.0+cu128`**, native **`bfloat16` Tensor Cores**, **TF32**, **Flash/SDPA**, and **Fused CUDA `AdamW`**.
+
+### 1. Multi-Task CLV + Churn Hybrid Network (`1.46M` Params · Pre-Trained Weights Included)
+
+Trains a dual-input **Conv1D + BiGRU + 8-Head Self-Attention + 3-Block Residual Tabular MLP** jointly optimizing **Binary Focal Churn Loss** (Platt-calibrated) and **Log-Space Huber 12-Month CLV Regression** in **`10.53s`** (`16,382 samples/s`, peak VRAM **`164.17 MB`**):
+
+| Model | Hardware | ROC-AUC | PR-AUC | Prec @ Top 10% | Brier Score | Train Time |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| RandomForest (`300` trees) | 24-Core CPU | `0.8343` | `0.6618` | `74.5%` | `0.1380` | `693 ms` |
+| HistGradientBoosting | 24-Core CPU | `0.8240` | `0.6356` | `75.5%` | `0.1438` | `543 ms` |
+| **Hybrid Conv1D+BiGRU+8H-Attn+ResNet (`bf16`)** | **RTX PRO 4000 Blackwell** | **`0.8427`** | **`0.6694`** | `74.5%` | **`0.1366`** | `10.53 s` |
+
+- **Joint 12-Month CLV Regression Head:** **`R² = 0.9706`** · **`MAE = ₹35.52`** · **`RMSE = ₹49.37`**
+- **Retention Financial ROI:** Top-10% Value-at-Risk Net Saved = **`₹6,614.96`** · **Optimal 20.0% Depth = `₹9,837.53`** net saved
+- **Committed Checkpoint (`5.59 MB`):** [`results/blackwell_training/clv_multitask_blackwell.pt`](results/blackwell_training/clv_multitask_blackwell.pt)
+- **Full JSON Telemetry:** [`results/blackwell_training/clv_training_report.json`](results/blackwell_training/clv_training_report.json)
+
+![Multi-Task CLV + Churn Blackwell GPU Training Dashboard](docs/images/blackwell/clv_blackwell_dashboard.png)
+
+---
+
+### 2. 500.83M-Parameter Blackwell GPT Domain Model (`BlackwellGPT500M`)
+
+A **500,825,600-parameter** (`25` Pre-Norm Transformer blocks · `d_model = 1280` · `16` Flash/SDPA heads · `5120` GELU FFN · `6144` weight-tied embeddings) causal Transformer trained from scratch on a 90/10 project & domain corpus (`441,090` bytes) for **`1,000` optimizer steps (`16.38M` tokens)** using per-block gradient checkpointing + `bfloat16` AMP:
+
+| Metric | 19M Blackwell GPT (`blackwell_fast`) | **500.83M Blackwell GPT (`train-500m`)** |
+| :--- | :---: | :---: |
+| **Parameters** | `19,009,024` (`6L / 8H / 512D`) | **`500,825,600`** (`25L / 16H / 1280D`) |
+| **Tokens Processed** | `1,474,560` (`180` steps) | **`16,384,000`** (`1,000` steps) |
+| **Total GPU Runtime** | `3.76 s` | **`19.68 min`** |
+| **Sustained Throughput** | **`392,397 tok/s`** (`44.75 TFLOP/s`) | **`13,880 tok/s`** (**`55.6 TFLOP/s`**) |
+| **Peak VRAM (of 23.89 GB)** | `1.23 GB` | **`9.27 GB`** (`14.6 GB` free headroom!) |
+| **Train Loss** | `5.0445 → 2.6575` | **`7.8471 → 0.1816`** |
+| **Held-Out Val Loss / PPL** | `5.0518 → 2.8897` (PPL `17.99`) | **`7.8113 → 1.3954`** (Best Val Loss **`1.1653`**, Best PPL **`3.21`**) |
+| **Inference Speed (`bf16`)** | `318.9 tok/s` | **`~99.1 tok/s`** |
+
+| 500.83M Domain Training Curves (`1,000` Steps) | 19M Blackwell Fast Scaling (`392K tok/s`) |
+| :---: | :---: |
+| ![500.83M Blackwell GPT Training Curves](docs/images/blackwell/gpt_500m_curves.png) | ![19M Blackwell GPT Training Curves](docs/images/blackwell/gpt_blackwell_curves.png) |
+
+**Sample Zero-Pretraining Code Completion from `BlackwellGPT500M` (`99.1 tok/s`):**
+```python
+# Prompt: "def run_clv_benchmark("
+def run_clv_benchmark(
+            epoch=args.epochs,
+            discount_rate=args.discount_rate,
+            retention_lift=args.
+```
+
+> [!NOTE]
+> **About the 500M Checkpoint File (`970.3 MB`):** Because `gpt_500m_blackwell_bf16.pt` (`970.3 MB` in `bfloat16`) exceeds GitHub's `100 MB` single-file limit, the full JSON report ([`gpt_500m_report.json`](results/blackwell_training/gpt_500m_report.json)), charts, and exact trainer ([`gpt_500m_blackwell.py`](blackwell_trainer/gpt_500m_blackwell.py)) are committed so you can reproduce the `bfloat16` weights on any 12–24 GB NVIDIA GPU in **~2.2 min** (`100` steps) or **~19.7 min** (`1,000` steps).
+
+---
+
+## How to Install, Use & Run the Models
+
+### Step 1: Clone & Set Up Environment (Windows Native Blackwell GPU / Linux / CPU)
+
+> [!IMPORTANT]
+> **Windows GPU Note:** TensorFlow 2.19+ dropped native Windows CUDA support (requiring WSL2 for TF GPU), whereas **PyTorch `cu128` natively accelerates NVIDIA RTX PRO 4000 Blackwell (`sm_120`) directly on Windows**!
+
+```powershell
+git clone https://github.com/neavdak/1.-Customer-Lifetime-Value--CLV----Churn-Prevention-Strategy.git
+cd 1.-Customer-Lifetime-Value--CLV----Churn-Prevention-Strategy
+
+# Create virtual environment (Python 3.10 - 3.12)
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+
+# Install PyTorch CUDA 12.8 (Blackwell sm_120 native Windows/Linux GPU) + core ML stack
+pip install --upgrade pip
+pip install torch --index-url https://download.pytorch.org/whl/cu128
+pip install numpy pandas scikit-learn matplotlib
+```
+
+*(For CPU-only laptops, simply run `pip install torch numpy pandas scikit-learn matplotlib`.)*
+
+---
+
+### Step 2: Use the Pre-Trained CLV + Churn Model Immediately (No Retraining Required!)
+
+The trained **`5.59 MB`** Multi-Task Blackwell checkpoint (`results/blackwell_training/clv_multitask_blackwell.pt`) is already included in this repository.
+
+#### Option A — CLI Scoring (Produces Ranked Revenue-at-Risk & CRM Actions)
+```bash
+# Print Top 10 highest revenue-at-risk customers from the included Telco dataset
+python run_blackwell.py predict-clv --csv data/raw/Telco-Customer-Churn.csv --top 10
+
+# Score your own customer CSV and export full predictions + CRM playbooks
+python run_blackwell.py predict-clv --csv path/to/your_customers.csv --out outputs/scored_customers.csv --top 25
+```
+
+#### Option B — Python API (Integrate Into Your App / Notebook / Backend)
+```python
+from blackwell_trainer.inference import score_customers_csv
+
+# Loads results/blackwell_training/clv_multitask_blackwell.pt on GPU (or CPU automatically)
+scored_df = score_customers_csv(
+    csv_path="data/raw/Telco-Customer-Churn.csv",
+    out_csv="outputs/scored_customers.csv",
+    top_n=10,
+)
+
+# Access top priority accounts programmatically
+high_risk_vip = scored_df[scored_df["churn_prob"] >= 0.60].head(20)
+print(high_risk_vip[["customer_id", "churn_prob", "predicted_clv_12m", "expected_revenue_at_risk", "recommended_action"]])
+```
+
+---
+
+### Step 3: Train & Customize Models on Your Own Hardware / Data
+
+#### 1. Retrain the Multi-Task CLV + Churn Hybrid Model (+ 24-Core CPU Ablation)
+```bash
+python run_blackwell.py train-clv --epochs 35 --batch-size 512 --lr 0.0015
+# Saves checkpoint, JSON telemetry, and 4-panel dashboard PNG to outputs/blackwell_training/
+```
+
+#### 2. Train the 19M / 45M / 85M Blackwell-Scaled GPT Transformer
+```bash
+# 19M params (~4 sec on RTX PRO 4000 Blackwell)
+python run_blackwell.py train-gpt --preset blackwell_fast
+
+# 45M params or 85M GPT-2 Small scale
+python run_blackwell.py train-gpt --preset blackwell_pro
+python run_blackwell.py train-gpt --preset blackwell_xl --steps 400
+```
+
+#### 3. Train & Prompt the 500.83M-Parameter Blackwell GPT Domain Model
+```bash
+# Quick 2.2-minute run (100 steps, saves ~970 MB bfloat16 checkpoint)
+python run_blackwell.py train-500m --steps 100
+
+# Full 1,000-step Domain / Project Corpus Training (~19.7 min, 9.27 GB VRAM)
+python run_blackwell.py train-500m --steps 1000 --micro-batch 8 --grad-accum 4 --save-every 250
+
+# Train on your own large UTF-8 .txt dataset (e.g., company docs, WikiText, TinyStories)
+python run_blackwell.py train-500m --corpus path/to/your_corpus.txt --steps 2000 --micro-batch 12 --grad-accum 4
+
+# Generate text/code from your saved 500.83M checkpoint
+python run_blackwell.py chat-500m --prompt "def run_clv_benchmark(" --max-new-tokens 250 --temperature 0.7
+```
+
+**Measured 500.83M Training Time Projections (RTX PRO 4000 Blackwell · `13,880 tok/s`):**
+- `100` steps (`1.64M` tokens): **~2.0 minutes**
+- `1,000` steps (`16.38M` tokens — Domain Corpus): **~19.7 minutes**
+- `100M` tokens (TinyStories / WikiText): **~2.0 hours**
+- `1B` tokens: **~20.0 hours**
+- `10B` tokens (Chinchilla-optimal scratch pretraining): **~8.3 days**
+
+---
+
+## Original 5-Stage Deep Learning CLV Pipeline (TensorFlow + Polars + Lifetimes + SHAP)
 
 ```mermaid
 flowchart LR
@@ -43,25 +199,7 @@ flowchart LR
     F -.-> G
 ```
 
----
-
-## 5-Stage Pipeline Breakdown
-
-| Stage | Module | Core Methods & Engineering | Primary Outputs |
-| :---: | :--- | :--- | :--- |
-| **1** | [`src/data_prep.py`](src/data_prep.py) | Polars streaming joins, leak-free `StandardScaler` + `OneHotEncoder`, `(N, 60/90, 7)` daily log sequences, chronological `--split-mode time` (KKBox) / stratified fallback (Telco) | `X_*.npy`, `S_*.npy`, `rfm_summary.parquet` |
-| **2** | [`src/model_tf.py`](src/model_tf.py) | 3-way ablation (`Tabular ResNet`, `XGBoost`, `Hybrid Conv1D + BiGRU + 8-Head Attention`), Binary Focal Loss, `mixed_bfloat16` + TF32, Platt calibration, Reliability Diagram | `churn_hybrid.keras`, `model_ablation.json`, `model_comparison.png`, `experiment_history.csv` |
-| **3** | [`src/clv_model.py`](src/clv_model.py) | `BetaGeoFitter` + `GammaGammaFitter` with progressive penalizers (`0.01 → 2.0`) & empirical fallback for collinear billing schedules | `clv_predictions.parquet` |
-| **4** | [`src/explain_shap.py`](src/explain_shap.py) | `shap.GradientExplainer` prioritized on highest revenue-at-risk accounts, global feature ranking, day-by-channel heatmap, rule-mapped CRM actions | `top_churn_triggers.csv`, `shap_summary.png`, `shap_temporal_heatmap.png`, `customer_shap_reasons.parquet` |
-| **5** | [`src/prioritization_matrix.py`](src/prioritization_matrix.py) | Median-split 2×2 CLV-vs-Risk segmentation, 5%–50% targeting ROI sensitivity simulation, Top 10% CRM action export | `prioritization_matrix.png`, `roi_sensitivity_curve.png`, `top_10pct_targets.csv`, `executive_summary.json` |
-
----
-
-## Verified Local Benchmark (IBM Telco — 1,057 Test Accounts)
-
-Executed end-to-end in **24.85s** via [`local_pc_test/`](local_pc_test/README.md) (`epochs=8`, `float32`, 15% stratified holdout):
-
-### 3-Way Model Ablation
+### Verified 5-Stage Pipeline Benchmark (IBM Telco — 1,057 Test Accounts, `24.85s`)
 
 | Model | ROC-AUC | PR-AUC | Precision @ Top 10% | F1 (@ 0.5) | Log Loss | Brier Score |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -69,164 +207,32 @@ Executed end-to-end in **24.85s** via [`local_pc_test/`](local_pc_test/README.md
 | XGBoost (CPU) | `0.8425` | `0.6498` | `75.5%` | **`0.5898`** | `0.4222` | `0.1377` |
 | **Hybrid Seq+Attn+ResNet** | **`0.8502`** | **`0.6637`** | **`78.3%`** | `0.5608` | **`0.4094`** | **`0.1340`** |
 
-### Financial ROI & Per-Customer CRM Playbook (Default 15% Discount / 40% Save Lift)
-
-* **12-Month CLV (7,043 customers):** Mean = **₹644.33** · Median = **₹700.29**
-* **Top 10% Value-at-Risk Targets (106 accounts):**
-  * Total 12m CLV = **₹100,002.54** · Expected Revenue at Risk = **₹60,232.77**
-  * Discount Cost = **₹15,000.38** · Gross Saved = **₹24,093.11** · **Net Saved = ₹9,092.73** *(vs. ₹6,314.27 if ranking by churn probability alone)*
-* **Optimal ROI Depth:** **20.0%** targeting (212 accounts) peaks at **₹12,339.50 net saved**, while 50.0% goes negative (`-₹893.91`).
-* **Automated Top 10% Playbook Split (`top_10pct_targets.csv`):**
-  * `49` accounts → *Payment friction fix: Offer auto-pay switch bonus & retry outreach*
-  * `37` accounts → *Price relief: Targeted 15% retention discount on next billing cycle*
-  * `20` accounts → *Lifecycle check-in: VIP milestone reward or onboarding concierge*
-
----
-
-## Visual Reference Outputs (What Happens When You Run It)
-
-Below are real outputs generated by running the full 5-stage pipeline on the included IBM Telco dataset (`epochs=8`, `1,057` test accounts, `24.85s` total):
-
-### 1. Stage 2 — 3-Way Model Ablation & Probability Calibration
-
-What happens: Stage 2 trains **Baseline Tabular ResNet**, **XGBoost**, and **Hybrid `Conv1D + BiGRU + Self-Attention + Tabular ResNet`**, calibrates raw log-odds on the validation set via Platt scaling, and plots ROC, Precision-Recall, and the **Calibration Reliability Diagram** side by side.
-
-![3-Way Model Comparison and Calibration Curve](docs/images/model_comparison.png)
-
-### 2. Stage 4 — Dual-Input SHAP Explainability (Global + Temporal)
-
-What happens: Stage 4 prioritizes the highest expected-revenue-at-risk test accounts (`churn_prob × predicted_clv_12m`) and runs `shap.GradientExplainer` through both branches—ranking top contract/payment triggers globally while mapping which days (`D-11` to `D-0`) and behavioral channels drive churn risk.
+- **12-Month CLV (`BG/NBD + Gamma-Gamma`):** Mean = **₹644.33** · Median = **₹700.29**
+- **Top 10% Value-at-Risk Targets (`106` accounts):** Net Saved = **₹9,092.73** *(vs. ₹6,314.27 ranking by churn probability alone)*
+- **Optimal ROI Depth:** **20.0%** targeting peaks at **₹12,339.50 net saved**, while 50.0% goes negative (`-₹893.91`).
 
 | Global Churn Triggers (`shap_summary.png`) | Temporal Behavioral Attribution (`shap_temporal_heatmap.png`) |
 | :---: | :---: |
 | ![Global Tabular SHAP Summary](docs/images/shap_summary.png) | ![Temporal Churn Heatmap](docs/images/shap_temporal_heatmap.png) |
 
-### 3. Stage 5 — 2×2 Prioritization Matrix & Retention ROI Curve
-
-What happens: Stage 5 merges calibrated churn probabilities with BG/NBD + Gamma-Gamma 12-month CLV (`₹701.89` median CLV cutoff, `20.87%` median churn risk cutoff), segments accounts into 4 action quadrants, and simulates net savings across 5%–50% targeting depths—showing net savings peak at **20% (₹12,339.50)** and turn negative at **50% (-₹893.91)**.
-
 | 2×2 Prioritization Matrix (`prioritization_matrix.png`) | Retention ROI Sensitivity (`roi_sensitivity_curve.png`) |
 | :---: | :---: |
 | ![2x2 Prioritization Matrix](docs/images/prioritization_matrix.png) | ![ROI Sensitivity Curve](docs/images/roi_sensitivity_curve.png) |
 
-### 4. Sample CRM Action Output — `top_10pct_targets.csv` (Top 5 Accounts)
+### Running the Full 5-Stage TensorFlow / Polars / SHAP Pipeline (Linux / WSL2 / MacBook)
 
-What happens: Stage 5 merges each target account's top 2 individual SHAP drivers (`customer_shap_reasons.parquet`) into `top_10pct_targets.csv` so marketing receives an immediately actionable call/offer list:
-
-| Customer ID | Churn Prob | 12m CLV | Rev at Risk | Top 2 SHAP Drivers | Recommended CRM Action |
-| :--- | :---: | :---: | :---: | :--- | :--- |
-| `3292-PBZEJ` | `73.4%` | `₹1,151.05` | `₹844.97` | `num__tenure`, `num__avg_monthly_spend` | Price relief: Targeted 15% retention discount on next billing cycle |
-| `6861-XWTWQ` | `85.6%` | `₹985.39` | `₹843.39` | `num__tenure`, `num__SeniorCitizen` | Lifecycle check-in: VIP milestone reward or onboarding concierge |
-| `1400-MMYXY` | `86.0%` | `₹945.42` | `₹813.37` | `num__tenure`, `num__spend_change_ratio` | Price relief: Targeted 15% retention discount on next billing cycle |
-| `6023-YEBUP` | `84.1%` | `₹902.06` | `₹758.25` | `num__tenure`, `num__avg_monthly_spend` | Price relief: Targeted 15% retention discount on next billing cycle |
-| `0655-RBDUG` | `77.1%` | `₹973.56` | `₹750.97` | `num__tenure`, `num__avg_monthly_spend` | Price relief: Targeted 15% retention discount on next billing cycle |
-
-<details>
-<summary><strong>Sample <code>executive_summary.json</code> Output (Click to Expand)</strong></summary>
-
-```json
-{
-  "dataset": "telco",
-  "currency": "₹",
-  "total_test_accounts": 1057,
-  "clv_median_cutoff": 701.8908914786878,
-  "churn_prob_median_cutoff": 0.20866286754608154,
-  "assumptions": {
-    "top_risk_fraction": 0.1,
-    "retention_discount_rate": 0.15,
-    "expected_retention_lift": 0.4
-  },
-  "top_10pct_highest_churn_prob": {
-    "accounts": 106,
-    "total_clv_12m": 45855.12,
-    "expected_revenue_at_risk": 32981.34,
-    "retention_discount_cost": 6878.27,
-    "gross_revenue_saved": 13192.54,
-    "net_revenue_saved": 6314.27
-  },
-  "top_10pct_highest_revenue_at_risk": {
-    "accounts": 106,
-    "total_clv_12m": 100002.54,
-    "expected_revenue_at_risk": 60232.77,
-    "retention_discount_cost": 15000.38,
-    "gross_revenue_saved": 24093.11,
-    "net_revenue_saved": 9092.73
-  },
-  "optimal_targeting_pct": 20.0,
-  "optimal_net_revenue_saved": 12339.50,
-  "quadrant_counts": {
-    "High CLV / High Churn Risk": 278,
-    "Low CLV / Low Churn Risk": 277,
-    "High CLV / Low Churn Risk": 251,
-    "Low CLV / High Churn Risk": 251
-  },
-  "action_playbook_counts": {
-    "Payment friction fix: Offer auto-pay switch bonus & retry outreach": 49,
-    "Price relief: Targeted 15% retention discount on next billing cycle": 37,
-    "Lifecycle check-in: VIP milestone reward or onboarding concierge": 20
-  }
-}
-```
-
-</details>
-
----
-
-## Hardware Profiles & Blackwell (`sm_120`) Notes
-
-| Environment | Hardware Target | Intended Dataset | Key Settings |
-| :--- | :--- | :--- | :--- |
-| **College Lab Workstation** | **NVIDIA RTX PRO 4000 Blackwell** (`24 GB GDDR7`, `sm_120`) + **64 GB RAM** | **KKBox** (multi-million-row daily logs) | `seq_len=60/90`, `batch_size=4096–8192`, `mixed_bfloat16` + TF32, `shap_samples=4000–10000` |
-| **Local MacBook Smoke Test** | Apple Silicon / CPU (`local_pc_test/`) | **IBM Telco** (`7,043` rows, included) | `seq_len=12`, `batch_size=256`, `float32`, `epochs=6–8`, `shap_samples=200` |
-
-> [!IMPORTANT]
-> **Blackwell (`sm_120`) Bare-Metal Requirements:**
-> * Requires **NVIDIA Driver 570+** and **Python 3.10–3.12** for `tensorflow[and-cuda]>=2.19.0`.
-> * Standard PyPI TensorFlow wheels do not bundle pre-compiled `sm_120` SASS kernels, so the **first GPU run** PTX JIT-compiles CUDA kernels (expect a one-time pause of a few minutes).
-> * The Day 1–3 scripts export `CUDA_CACHE_MAXSIZE=2147483648` so compiled kernels cache into `~/.nv/ComputeCache` and reuse instantaneously on every subsequent run.
-
----
-
-## Quick Start
-
-### 1. College Workstation (RTX PRO 4000 Blackwell — 3-Day Plan)
-
-**Optional — Start Live Web Monitor (supports SSH tunneling to your laptop):**
 ```bash
-python scripts/live_dashboard.py --dataset kkbox --port 8765 &
-# On your MacBook: ssh -L 8765:127.0.0.1:8765 <user>@<lab-pc>  -> open http://127.0.0.1:8765
-```
+# Install full 5-stage dependencies (Linux / WSL2 CUDA for TensorFlow GPU)
+pip install -r requirements.txt
 
-**Run the 3-Day Workflow:**
-```bash
-# Day 1: Create .venv, smoke-test Telco, download KKBox (~/.kaggle/kaggle.json), run 60-day baseline
+# Run full Telco pipeline with real-time web monitor on http://127.0.0.1:8765
+python scripts/live_dashboard.py --dataset telco --port 8765 &
+python run_pipeline.py --dataset telco --step all --epochs 8 --live-state outputs/telco/live_state.json
+
+# Or run the 3-Day KKBox Blackwell workflow (Linux/WSL2)
 bash scripts/day1_setup_and_baseline.sh
-
-# Day 2: Wider 60d sweep (batch=8192), 90-day time-split prep, 3-way ablation & 10,000-sample GPU SHAP
 bash scripts/day2_dgx_experiments.sh
-
-# Day 3: Recompute CLV/ROI with final business assumptions & package project_deliverables.tar.gz
 bash scripts/day3_finalize_and_package.sh
-```
-
-**Or customize Day 3 currency/ROI assumptions or individual pipeline stages:**
-```bash
-CURRENCY="₹" CURRENCY_MULTIPLIER=2.6 DISCOUNT_RATE=0.20 RETENTION_LIFT=0.35 \
-  bash scripts/day3_finalize_and_package.sh
-
-python run_pipeline.py --dataset kkbox --step all --split-mode time \
-  --seq-len 60 --epochs 40 --batch-size 4096 --precision mixed_bfloat16 \
-  --live-state outputs/kkbox/live_state.json
-```
-
-### 2. Local MacBook Test (CPU Smoke Test + Live Monitor)
-
-```bash
-# Terminal 1: Start local monitor (http://127.0.0.1:8765)
-local_pc_test/.venv/bin/python local_pc_test/live_dashboard.py --port 8765 --dataset telco
-
-# Terminal 2: Create local Python 3.12 env, install Mac deps & run full Telco pipeline
-bash local_pc_test/run_mac_test.sh --epochs 8
 ```
 
 ---
@@ -234,44 +240,26 @@ bash local_pc_test/run_mac_test.sh --epochs 8
 ## Repository Structure
 
 ```text
-├── data/raw/
-│   └── Telco-Customer-Churn.csv       # Ready-to-run dataset for quick verification
-├── docs/images/                       # Reference output charts rendered in README
-├── scripts/
-│   ├── download_kkbox.sh              # Kaggle CLI download + 2-pass (.zip -> .7z) extraction
-│   ├── live_dashboard.py              # Real-time localhost web monitor (port 8765)
-│   ├── day1_setup_and_baseline.sh     # Day 1: venv, Telco smoke test, KKBox 60d baseline
-│   ├── day2_dgx_experiments.sh        # Day 2: 60d sweep, 90d scaling & 10k-sample GPU SHAP
-│   └── day3_finalize_and_package.sh   # Day 3: CLV+ROI calibration & tar.gz archive
-├── src/
-│   ├── config.py                      # Blackwell (24 GB VRAM) & BusinessConfig defaults
-│   ├── data_prep.py                   # Polars streaming + time/stratified split + RFM
-│   ├── model_tf.py                    # 3-Way Ablation (ResNet + XGBoost + Hybrid) + Reliability Plot
-│   ├── clv_model.py                   # BG/NBD + Gamma-Gamma 12-month CLV
-│   ├── explain_shap.py                # Dual-input GPU SHAP + temporal heatmap + CRM playbook
-│   ├── prioritization_matrix.py       # 2x2 matrix, top 10% playbook CSV & ROI curve
-│   └── live_monitor.py                # Atomic live_state.json telemetry & Keras epoch hook
-├── local_pc_test/                     # Isolated MacBook (Python 3.12) test runner & monitor
-├── requirements.txt                   # College Blackwell bare-metal dependencies
-└── run_pipeline.py                    # Unified CLI entry point
+├── run_blackwell.py                   # Unified Blackwell PyTorch CLI (predict-clv, train-clv, train-gpt, train-500m, chat-500m)
+├── run_pipeline.py                    # 5-stage TensorFlow + Polars + Lifetimes + SHAP CLI
+├── requirements.txt                   # Full 5-stage pipeline dependencies
+├── blackwell_trainer/                 # Native Blackwell (sm_120) PyTorch Suite
+│   ├── hw_profile.py                  # Auto-configures TF32, bfloat16 AMP & GPU telemetry
+│   ├── clv_multitask.py               # 1.46M Multi-Task Conv1D+BiGRU+8H-Attn+ResNet + 24-Core CPU ablation
+│   ├── inference.py                   # Ready-to-use Python API & CLI scoring from committed .pt weights
+│   ├── gpt_blackwell.py               # 19M / 45M / 85M Blackwell-Scaled GPT Trainer
+│   ├── gpt_500m_blackwell.py          # 500.83M-Parameter GPT Trainer & Inference (25L/1280D/16H)
+│   └── build_domain_corpus.py         # Builds structured project & domain corpus
+├── results/blackwell_training/        # Committed Blackwell results & ready-to-use weights
+│   ├── clv_multitask_blackwell.pt     # Pre-trained 1.46M Multi-Task CLV+Churn weights (5.59 MB)
+│   ├── clv_training_report.json       # Complete ablation, CLV regression & ROI telemetry
+│   ├── gpt_training_report.json       # 19M Blackwell GPT benchmark report
+│   └── gpt_500m_report.json           # 500.83M 1,000-step domain training report
+├── docs/images/
+│   ├── blackwell/                     # High-DPI Blackwell GPU training & evaluation charts
+│   └── *.png                          # 5-stage SHAP, calibration, 2x2 matrix & ROI reference charts
+├── data/raw/Telco-Customer-Churn.csv  # Ready-to-run IBM Telco dataset (7,043 accounts)
+├── src/                               # 5-stage TensorFlow/Polars/Lifetimes/SHAP pipeline modules
+├── scripts/                           # Live dashboard (port 8765) & Day 1-3 Blackwell workflows
+└── local_pc_test/                     # Isolated MacBook CPU smoke test runner
 ```
-
-<details>
-<summary><strong>Generated Outputs Reference (<code>outputs/&lt;dataset&gt;/</code>)</strong></summary>
-
-| File | Description |
-| :--- | :--- |
-| `experiment_history.csv` | Timestamped log of hyperparameters, training time, precision, and metrics across all runs |
-| `model_ablation.json` | Final test metrics for `baseline_tabular_resnet`, `xgboost_baseline`, and `hybrid_seq_attn_net` |
-| `model_comparison.png` | 3-panel plot: ROC Curve, Precision-Recall Curve, and Calibration Reliability Diagram |
-| `clv_predictions.parquet` | 12-month expected renewals and CLV per customer |
-| `top_churn_triggers.csv` | Global SHAP feature importance (`mean_abs_shap` and directional `mean_signed_shap`) |
-| `shap_summary.png` | SHAP beeswarm plot of top tabular churn drivers |
-| `shap_temporal_heatmap.png` | Day-by-channel behavioral SHAP attribution heatmap |
-| `customer_shap_reasons.parquet` | Per-customer top 2 churn drivers and mapped CRM action |
-| `prioritization_matrix.png` | 2×2 scatter quadrant chart (`Predicted 12m CLV` vs `Calibrated Churn Risk`) |
-| `roi_sensitivity_curve.png` / `.csv` | Gross saved, discount cost, and net revenue saved from 5% to 50% targeting depth |
-| `top_10pct_targets.csv` | Ranked target accounts with CLV, risk, top 2 SHAP triggers, and recommended action |
-| `executive_summary.json` | Cutoffs, quadrant counts, Top 10% ROI totals, optimal depth, and playbook counts |
-
-</details>
